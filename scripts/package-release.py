@@ -45,3 +45,13 @@ release_info = {'tag_name': 'v' + version, 'draft': False, 'prerelease': False,
                     f'https://github.com/yoshidak1121-cmd/GDH_search/releases/download/v{version}/{name}'}
                     for name in [f'GDH_Search_Setup_v{version}.zip', f'SHA256SUMS_v{version}.txt']]}
 (out / 'gdh-release.json').write_text(json.dumps(release_info) + '\n')
+
+# Internal distribution: exactly two files; keep legacy GitHub metadata for migration.
+internal = out / 'internal'
+internal.mkdir()
+package = f'GDH_Search_Setup_v{version}.zip'
+shutil.copyfile(out / package, internal / package)
+internal_info = {'tag_name': 'v' + version, 'draft': False, 'prerelease': False,
+                 'assets': [{'name': package, 'browser_download_url': 'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/' + package,
+                             'sha256': hashlib.sha256((out / package).read_bytes()).hexdigest()}]}
+(internal / 'gdh-release.json').write_text(json.dumps(internal_info) + '\n')

@@ -5,15 +5,15 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
 (async()=>{
  const original=fs.readFileSync(manifestFile,'utf8'),current=JSON.parse(original).version;
  const parts=current.split('.').map(Number);parts[2]++;const next=parts.join('.');
- const prefix='https://github.com/yoshidak1121-cmd/GDH_search/releases/download/v'+next+'/';
- const release={tag_name:'v'+next,draft:false,prerelease:false,assets:['GDH_Search_Setup_v'+next+'.zip','SHA256SUMS_v'+next+'.txt'].map(name=>({name,browser_download_url:prefix+name}))};
+ const prefix='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/';
+ const release={tag_name:'v'+next,draft:false,prerelease:false,assets:['GDH_Search_Setup_v'+next+'.zip'].map(name=>({name,browser_download_url:prefix+name,sha256:'a'.repeat(64)}))};
  const context=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,ignoreDefaultArgs:['--disable-extensions'],args:['--enable-unsafe-extension-debugging']});
  try{
   let loads=0,checks=0,checkFailure=true;const otherRequests=[];
   const origin='https://global-service.fa-cnc.idc-t.melco.co.jp';
   await context.route(/^https?:/,route=>{
    const url=new URL(route.request().url());
-   if(url.href==='https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release.json'){checks++;if(checkFailure)return route.fulfill({status:403,body:'rate limited'});assert.equal(route.request().headers().cookie,undefined);return route.fulfill({contentType:'application/json',body:JSON.stringify(release)});}
+   if(url.href==='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json'){checks++;if(checkFailure)return route.fulfill({status:403,body:'rate limited'});assert.equal(route.request().headers().cookie,undefined);return route.fulfill({contentType:'application/json',body:JSON.stringify(release)});}
    if(url.href===origin+'/cncservice/synthetic-update'){
     loads++;return route.fulfill({contentType:'text/html',body:'<!doctype html><h1>Fixture '+loads+'</h1><form id="frmmain" method="post"><input name="dataview_cd" value="synthetic-view"></form>'});
    }
@@ -29,7 +29,7 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
   const frame=await viewerPromise;await frame.waitForLoadState();
   await frame.locator('.gdh-update-check').filter({hasText:'HTTP 403'}).waitFor();
   assert.equal(await frame.locator('.gdh-update-banner').count(),0);
-  await frame.locator('body').evaluate(()=>chrome.storage.local.set({gdhReleaseInfo:{checkedAt:Date.now(),version:chrome.runtime.getManifest().version}}));
+  await frame.locator('body').evaluate(()=>chrome.storage.local.set({gdhInternalReleaseInfo:{checkedAt:Date.now(),version:chrome.runtime.getManifest().version}}));
   checkFailure=false;await frame.getByRole('button',{name:'再確認',exact:true}).click();
   await frame.locator('.gdh-update-banner').filter({hasText:'最新版があります'}).waitFor();assert.equal(checks,2);
   await frame.locator('body').evaluate(()=>chrome.runtime.sendMessage({type:'GDH_UPDATE_STATUS'}));

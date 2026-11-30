@@ -1,7 +1,7 @@
 /* Non-blocking startup check: pinned public metadata, no cookies or GDH data. */
 (function(){
  'use strict';
- const endpoint='https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release.json';
+ const endpoint='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json';
  const tr=(ja,en)=>document.documentElement.lang==='en'?en:ja;
  const compare=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i]?1:-1;return 0;};
  const current=chrome.runtime.getManifest().version;
@@ -44,7 +44,7 @@
  }
  function received(){state=compare(latest,current)>0?'available':'current';draw();}
  async function load(force){
-  const {gdhReleaseInfo:cached}=await chrome.storage.local.get('gdhReleaseInfo');
+  const {gdhInternalReleaseInfo:cached}=await chrome.storage.local.get('gdhInternalReleaseInfo');
   if(!force&&cached&&Date.now()-cached.checkedAt<300000&&/^\d+\.\d+\.\d+$/.test(cached.version)){latest=cached.version;received();return;}
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);
   try{
@@ -53,9 +53,10 @@
    const release=await response.json();
    if(release.draft!==false||release.prerelease!==false||!/^v\d+\.\d+\.\d+$/.test(release.tag_name||''))throw Error('INVALID_RESPONSE');
    latest=release.tag_name.slice(1);
-   const prefix='https://github.com/yoshidak1121-cmd/GDH_search/releases/download/'+release.tag_name+'/';
-   if(compare(latest,current)>0&&!['GDH_Search_Setup_v'+latest+'.zip','SHA256SUMS_v'+latest+'.txt'].every(name=>release.assets?.some(asset=>asset.name===name&&asset.browser_download_url===prefix+name)))throw Error('INVALID_RESPONSE');
-   await chrome.storage.local.set({gdhReleaseInfo:{checkedAt:Date.now(),version:latest}});received();
+   const prefix='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/';
+   const name='GDH_Search_Setup_v'+latest+'.zip';
+   if(!Array.isArray(release.assets)||release.assets.length!==1||release.assets[0].name!==name||release.assets[0].browser_download_url!==prefix+name||!(/^[a-fA-F0-9]{64}$/.test(release.assets[0].sha256||'')))throw Error('INVALID_RESPONSE');
+   await chrome.storage.local.set({gdhInternalReleaseInfo:{checkedAt:Date.now(),version:latest}});received();
   }finally{clearTimeout(timer);}
  }
  new MutationObserver(()=>{show();draw();}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
