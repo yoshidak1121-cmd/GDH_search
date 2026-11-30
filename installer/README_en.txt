@@ -6,7 +6,7 @@ One-time setup
 3. Press F5 on GDH. Test the helper using Updates and setup in the popup.
 
 Future updates
-The tool checks GitHub at startup. Choose Yes when a newer version is offered.
+The tool checks the internal GDH web server at startup. Choose Yes when a newer version is offered.
 Download, SHA-256 verification, full-folder replacement, extension reload and the original GDH page reload are automatic.
 A GDH tab that navigated to another document during installation will not be reloaded.
 
@@ -14,12 +14,12 @@ Windows update helper
 A small, non-resident program that accepts approved update commands from this extension only.
 Files are placed in %LOCALAPPDATA%\GDH_Search. Chrome/Edge NativeMessagingHosts entries are registered for the current Windows user.
 No desktop files, management-policy changes, browser-profile edits or permanent execution-policy changes are made.
-Only releases from yoshidak1121-cmd/GDH_search are used. No GDH records or credentials are sent to GitHub or the helper.
+Only the pinned internal GDH update server is used. No GDH records or credentials are sent to the update server or helper.
 Obsolete application files are removed by folder replacement; the previous version stays in Backup-*.
 If company policy does not permit the helper, use manual setup instead.
 
 Manual setup
-https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/GDH_Search_Setup.zip
+https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json
 For first registration, Load unpacked from %LOCALAPPDATA%\GDH_Search\Extension.
 Use this location if an earlier copy was registered elsewhere.
 Management pages: edge://extensions/ or chrome://extensions/.

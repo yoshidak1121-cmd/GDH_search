@@ -19,6 +19,7 @@ jobs:
       - run: node tests/english-headers.cjs
       - run: node tests/smoke.cjs
       - run: node tests/countries.cjs
+      - run: python3 scripts/package-release.py
 
   extension:
     runs-on: ubuntu-latest
