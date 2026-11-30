@@ -1,10 +1,10 @@
-# 社内Web更新（v1.21.4以降）
+# 更新チャネル（v1.21.4以降）
 
-GitHub Releaseは管理者が社内配布用ファイルを取得する場所とする。リリースの添付ファイルは版番号付きZIPとgdh-release.jsonの2個のみ。JSONのURLとSHA256は生成済みで、編集しない。
+GitHub Releaseには同じ版の社内用2ファイルと個人用2ファイルを添付する。
 
-1. GitHub Releaseから2ファイルを取得する。
-2. ZIPを https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/ に配置する。
-3. ZIPの直接取得を確認後、gdh-release.jsonを同じ場所に差し替える。
-4. v1.21.3以前は社内配布の最新版ZIPを一度だけ展開してInstall.batを実行し、拡張機能とGDHを再読み込みする。旧版のGitHub自動更新とは互換性がない。v1.21.4以降は社内Webのみで更新する。
+- 社内：GDH_Search_Setup_v<version>.zip と gdh-release.json。ZIPを先に https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/ へ配置し、JSONを最後に差し替える。
+- 個人：GDH_Search_Setup_Personal_v<version>.zip と gdh-release-personal.json。GitHubのみから更新する。社内Webへ置かない。
 
-自動テストは合成応答を使用する。社内Webの認証・通信可否は実機で未検証。実機試験はリリース後の確認項目とする。過去のGitHub Releaseは履歴として維持する。
+v1.21.3以前はどちらも一度だけ所定のZIPを展開してInstall.batを実行し、拡張機能とGDHを再読み込みする。旧形式GitHub更新からの自動移行は行わない。以降は選択したパッケージに固定した配布元で更新する。個人用は本人に配布する運用上の区別であり、公開GitHubで本人だけの取得を技術的に保証するものではない。
+
+模擬テストで更新処理を確認する。社内Webの認証・通信可否は実機で未検証。過去のGitHub Releaseは履歴として維持する。

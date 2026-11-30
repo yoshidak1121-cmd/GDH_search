@@ -51,6 +51,10 @@ jobs:
       - run: node tests/form-investigation.cjs
       - run: node tests/form-tour.cjs
       - run: node tests/update-browser.cjs
+      - run: python3 scripts/package-release.py
+      - run: node tests/update-browser.cjs
+        env:
+          TEST_GDH_UPDATE_CHANNEL: personal
       - uses: actions/upload-artifact@v4
         if: always()
         with:
