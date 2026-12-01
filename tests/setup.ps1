@@ -12,6 +12,9 @@ Assert ((Select-GdhBrowser -Installed $both -Running $both -Default Edge) -eq 'E
 Assert ((Select-GdhBrowser -Saved Chrome -Installed @('Edge')) -eq 'Edge') 'Only installed browser'
 Assert ($null -eq (Select-GdhBrowser -Installed $both)) 'Ambiguous must ask'
 MustFail { Select-GdhBrowser -Requested Chrome -Installed @('Edge') }
+Assert ((Get-GdhUpdateChannel 'development').Endpoint -eq 'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json') 'Development channel'
+Assert ((Get-GdhUpdateChannel 'personal').Endpoint -eq 'https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release-personal.json') 'Personal channel'
+MustFail { Get-GdhUpdateChannel 'unknown' }
 $tag='v1.0.0'
 $url='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/'
 $release=@{tag_name=$tag;draft=$false;prerelease=$false;assets=@(@{name='GDH_Search_Setup_v1.0.0.zip';browser_download_url=($url+'GDH_Search_Setup_v1.0.0.zip');sha256=('0'*64)})}
@@ -49,6 +52,8 @@ try {
  $target=Join-Path $base 'Extension'
  Assert (Test-Path -LiteralPath (Join-Path $target 'old.txt')) 'First file'
  Assert (Test-Path -LiteralPath (Join-Path $base 'Update.bat')) 'Persistent updater'
+ Assert ((Get-Content -LiteralPath (Join-Path $target 'gdh-config.json') -Raw | ConvertFrom-Json).environment -eq 'production') 'Production default'
+ Set-Content -LiteralPath (Join-Path $target 'gdh-config.json') -Value '{"environment":"development"}' -Encoding ASCII
  Assert (!(Test-Path -LiteralPath (Join-Path $base 'setup.json'))) 'PrepareOnly stores no browser selection'
  Set-Content -LiteralPath (Join-Path $base 'unrelated.txt') -Value 'keep'
  $manifest.version='1.0.1';$manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $extension 'manifest.json') -Encoding UTF8
@@ -56,6 +61,8 @@ try {
  & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $fixture 'Setup.ps1') -PrepareOnly -Language en
  Assert ($LASTEXITCODE -eq 0) 'Update placement'
  Assert (Test-Path -LiteralPath (Join-Path $target 'new.txt')) 'New file'
+ Assert ((Get-Content -LiteralPath (Join-Path $target 'gdh-config.json') -Raw | ConvertFrom-Json).environment -eq 'development') 'Environment preserved'
+ Set-Content -LiteralPath (Join-Path $target 'gdh-config.json') -Value '{"environment":"production"}' -Encoding ASCII
  Assert (!(Test-Path -LiteralPath (Join-Path $target 'old.txt'))) 'Stale file removed'
  Assert (@(Get-ChildItem -LiteralPath $base -Directory -Filter 'Backup-*').Count -eq 1) 'Backup kept'
  Assert ((Get-Content -LiteralPath (Join-Path $base 'unrelated.txt')) -eq 'keep') 'Unrelated files preserved'

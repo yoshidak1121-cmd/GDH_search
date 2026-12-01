@@ -34,7 +34,7 @@ async function gdhApplyPendingUpdateOnce(){
  await chrome.storage.local.remove('gdhUpdatePending');
  const current=chrome.runtime.getManifest().version;
  if(current!==pending.version||Date.now()-pending.createdAt>300000){gdhUpdateState={phase:'failed',code:'APPLY_FAILED'};return;}
- const tabs=await chrome.tabs.query({url:'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/*'});let reloaded=0;
+ const tabs=await chrome.tabs.query({url:['https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/*','https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/*']});let reloaded=0;
  for(const target of pending.targets||[]){
   if(!tabs.some(tab=>tab.id===target.tabId))continue;
   try{
@@ -66,7 +66,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(different<0||targetVersion[different]<currentVersion[different])return {ok:false,code:'UP_TO_DATE'};
   if(gdhUpdatePort||['preparing','installing','reloading'].includes(gdhUpdateState.phase)||typeof liveBusy!=='undefined'&&liveBusy)return {ok:false,code:'BUSY'};
   gdhUpdateState={phase:'preparing',version:message.version};
-  const tabs=await chrome.tabs.query({url:'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/*'});
+  const tabs=await chrome.tabs.query({url:['https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/*','https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/*']});
   const eligible=tabs.filter(tab=>tab.id===message.tabId),targets=[];
   for(const tab of eligible){try{const result=await gdhUpdateWait(chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>true}));if(typeof result[0]?.documentId==='string')targets.push({tabId:tab.id,documentId:result[0].documentId});}catch{}}
   const language=message.language==='en'?'en':'ja';

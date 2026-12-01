@@ -1,10 +1,10 @@
-# 更新チャネル（v1.21.4以降）
+# 3環境の更新（v1.21.4予定）
+共通ZIP: GDH_Search_Setup_v<version>.zip。初回は production。Extension/gdh-config.json の environment のみで配布元を選択し、更新時に保持する。
 
-GitHub Releaseには同じ版の社内用2ファイルと個人用2ファイルを添付する。
+| 環境 | 配布元 | GitHub Releaseのメタデータ |
+| --- | --- | --- |
+| production | https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/ | gdh-release.json |
+| development | https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/ | gdh-release-development.json |
+| personal | GitHub | gdh-release-personal.json |
 
-- 社内：GDH_Search_Setup_v<version>.zip と gdh-release.json。ZIPを先に https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/ へ配置し、JSONを最後に差し替える。
-- 個人：GDH_Search_Setup_Personal_v<version>.zip と gdh-release-personal.json。GitHubのみから更新する。社内Webへ置かない。
-
-v1.21.3以前はどちらも一度だけ所定のZIPを展開してInstall.batを実行し、拡張機能とGDHを再読み込みする。旧形式GitHub更新からの自動移行は行わない。以降は選択したパッケージに固定した配布元で更新する。個人用は本人に配布する運用上の区別であり、公開GitHubで本人だけの取得を技術的に保証するものではない。
-
-模擬テストで更新処理を確認する。社内Webの認証・通信可否は実機で未検証。過去のGitHub Releaseは履歴として維持する。
+社内Webには共通ZIPを先に置き、各環境のJSONを gdh-release.json の名前で最後に置く。個人用JSONはGitHub上に保持。旧版は一度だけ手動導入。本番は環境名を非表示。管理者QB49526の画面切替はログインコード取得元の特定まで未実装。任意URLは認めない。社内接続は未検証。実機のGDHログイン情報を使わない合成試験を行う。

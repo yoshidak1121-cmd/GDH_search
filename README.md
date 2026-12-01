@@ -351,7 +351,7 @@ If a check fails, contact Yoshida, NC Strategy, with the item number, extension 
 3. 初回は拡張機能管理で開発者モードをオンにし、「展開して読み込み」で **`%LOCALAPPDATA%\GDH_Search\Extension`** を選択します。Downloads内のフォルダーは選びません。
 4. GDH画面を再読み込みします。次回からは更新確認の「はい」で更新できます。
 
-一般向け配布は版番号付きSetup ZIPとgdh-release.jsonの2ファイル。個人用はPersonal ZIPと専用JSONでGitHub更新。v1.21.3以前は所定のZIPを一度手動で導入してください。管理者向け配置手順は [INTERNAL_UPDATE.md](INTERNAL_UPDATE.md) を参照。
+共通ZIPと環境別JSONを生成し、社内の各環境には2ファイルを配置します。個人開発はGitHubを利用します。v1.21.3以前は共通ZIPを一度手動で導入してください。管理者向け配置手順は [INTERNAL_UPDATE.md](INTERNAL_UPDATE.md) を参照。
 すでに登録済みの場合は、拡張機能管理画面でスイッチをオンにしてください。
 
 ### 拡張検索画面を開く

@@ -1,14 +1,15 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require('playwright');
-const personal=process.env.TEST_GDH_UPDATE_CHANNEL==='personal';
-const extension=path.resolve(personal?'dist/GDH_Search_Personal/GDH_Search_Extension':'dist/GDH_Search_Extension'),manifestFile=path.join(extension,'manifest.json');
+const environment=process.env.TEST_GDH_UPDATE_CHANNEL||'production',personal=environment==='personal',development=environment==='development';
+const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join(extension,'manifest.json');
 (async()=>{
  const original=fs.readFileSync(manifestFile,'utf8'),current=JSON.parse(original).version;
+ const configFile=path.join(extension,'gdh-config.json'),originalConfig=fs.readFileSync(configFile,'utf8');fs.writeFileSync(configFile,JSON.stringify({environment}));
  const parts=current.split('.').map(Number);parts[2]++;const next=parts.join('.');
- const prefix=personal?'https://github.com/yoshidak1121-cmd/GDH_search/releases/download/v'+next+'/':'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/';
- const endpoint=personal?'https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release-personal.json':'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json';
- const release={tag_name:'v'+next,draft:false,prerelease:false,assets:[(personal?'GDH_Search_Setup_Personal_v':'GDH_Search_Setup_v')+next+'.zip'].map(name=>({name,browser_download_url:prefix+name,sha256:'a'.repeat(64)}))};
+ const prefix=personal?'https://github.com/yoshidak1121-cmd/GDH_search/releases/download/v'+next+'/':development?'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/':'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/';
+ const endpoint=personal?'https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release-personal.json':prefix+'gdh-release.json';
+ const release={tag_name:'v'+next,draft:false,prerelease:false,assets:['GDH_Search_Setup_v'+next+'.zip'].map(name=>({name,browser_download_url:prefix+name,sha256:'a'.repeat(64)}))};
  const context=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,ignoreDefaultArgs:['--disable-extensions'],args:['--enable-unsafe-extension-debugging']});
  try{
   let loads=0,checks=0,checkFailure=true;const otherRequests=[];
@@ -31,7 +32,7 @@ const extension=path.resolve(personal?'dist/GDH_Search_Personal/GDH_Search_Exten
   const frame=await viewerPromise;await frame.waitForLoadState();
   await frame.locator('.gdh-update-check').filter({hasText:'HTTP 403'}).waitFor();
   assert.equal(await frame.locator('.gdh-update-banner').count(),0);
-  await frame.locator('body').evaluate(personal=>chrome.storage.local.set({[personal?'gdhPersonalReleaseInfo':'gdhInternalReleaseInfo']:{checkedAt:Date.now(),version:chrome.runtime.getManifest().version}}),personal);
+  await frame.locator('body').evaluate(environment=>chrome.storage.local.set({[{personal:'gdhPersonalReleaseInfo',development:'gdhDevelopmentReleaseInfo',production:'gdhInternalReleaseInfo'}[environment]]:{checkedAt:Date.now(),version:chrome.runtime.getManifest().version}}),environment);
   checkFailure=false;await frame.getByRole('button',{name:'再確認',exact:true}).click();
   await frame.locator('.gdh-update-banner').filter({hasText:'最新版があります'}).waitFor();assert.equal(checks,2);
   await frame.locator('body').evaluate(()=>chrome.runtime.sendMessage({type:'GDH_UPDATE_STATUS'}));
@@ -65,5 +66,5 @@ const extension=path.resolve(personal?'dist/GDH_Search_Personal/GDH_Search_Exten
   const pending=await newWorker.evaluate(()=>chrome.storage.local.get('gdhUpdatePending'));assert.equal(pending.gdhUpdatePending,undefined);
   if(!guide.isClosed())await guide.locator('#updateStatus').filter({hasText:'更新完了'}).waitFor();
   console.log('PASS: visible HTTP failure, manual retry bypasses cache, release metadata without API or cookies, exact update prompt, Yes starts native version-only request, replaced files are reloaded, original GDH document receives exactly one automatic F5, pending state cleared');
- }finally{await context.close();fs.writeFileSync(manifestFile,original);}
+ }finally{await context.close();fs.writeFileSync(manifestFile,original);fs.writeFileSync(configFile,originalConfig);}
 })().catch(error=>{console.error(error);process.exitCode=1;});
