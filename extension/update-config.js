@@ -6,8 +6,10 @@ const GDH_UPDATE_CHANNELS=Object.freeze({
 });
 function gdhParseConfig(text){
  const value=JSON.parse(text.replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*/g, token=>token.startsWith('//')?'':token));
- if(!value||Object.keys(value).sort().join(',')!=='environment,role'||!Number.isInteger(value.role)||![1,2,3].includes(value.role)||!gdhAllowedEnvironments(value.role).includes(value.environment))throw Error('INVALID_CONFIG');
- return value;
+ if(!value||!['environment,role','developmentMode,environment,role'].includes(Object.keys(value).sort().join(','))||!Number.isInteger(value.role)||![1,2,3].includes(value.role)||!gdhAllowedEnvironments(value.role).includes(value.environment))throw Error('INVALID_CONFIG');
+ const developmentMode=value.developmentMode??(value.environment==='development');
+ if(typeof developmentMode!=='boolean'||(value.environment==='development'&&!developmentMode)||(value.environment==='production'&&developmentMode))throw Error('INVALID_CONFIG');
+ return {...value,developmentMode};
 }
 function gdhAllowedEnvironments(role){return role===3?['production','development','personal']:role===2?['production','development']:role===1?['production']:[];}
 async function gdhLoadUpdateConfig(){
@@ -15,7 +17,7 @@ async function gdhLoadUpdateConfig(){
  if(!response.ok)throw Error('INVALID_CONFIG');
  const config=gdhParseConfig(await response.text()),environment=config.environment;
  if(!Object.prototype.hasOwnProperty.call(GDH_UPDATE_CHANNELS,environment))throw Error('INVALID_CONFIG');
- return {role:config.role,environment,...GDH_UPDATE_CHANNELS[environment]};
+ return {role:config.role,developmentMode:config.developmentMode,environment,...GDH_UPDATE_CHANNELS[environment]};
 }
 function gdhValidateUpdateRelease(release,config){
  if(release?.draft!==false||release.prerelease!==false||!/^v\d+\.\d+\.\d+$/.test(release.tag_name||''))throw Error('INVALID_RESPONSE');
@@ -23,5 +25,18 @@ function gdhValidateUpdateRelease(release,config){
  const prefix=config.environment==='personal'?config.prefix+release.tag_name+'/':config.prefix;
  const a=release.assets?.[0];
  if(!Array.isArray(release.assets)||release.assets.length!==1||a?.name!==name||a.browser_download_url!==prefix+name||!(/^[a-fA-F0-9]{64}$/.test(a.sha256||'')))throw Error('INVALID_RESPONSE');
- return {version:release.tag_name.slice(1),url:a.browser_download_url};
+ return {version:release.tag_name.slice(1),url:a.browser_download_url,sha256:a.sha256};
+}
+
+function gdhUpdateFetchOptions(config,signal){
+ return {credentials:config.environment==='personal'?'omit':'include',redirect:config.environment==='personal'?'follow':'manual',cache:'no-store',signal};
+}
+async function gdhFetchUpdateRelease(config,signal){
+ const response=await fetch(config.endpoint,{...gdhUpdateFetchOptions(config,signal),headers:{Accept:'application/json'}});
+ if(response.type==='opaqueredirect'||response.status===401)throw Error('AUTH_REQUIRED');
+ if(!response.ok)throw Error('HTTP '+response.status);
+ const type=response.headers.get('Content-Type')||'';
+ if(/text\/html/i.test(type))throw Error('AUTH_REQUIRED');
+ const release=await response.json();
+ return {release,...gdhValidateUpdateRelease(release,config)};
 }

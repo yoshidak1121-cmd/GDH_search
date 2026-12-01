@@ -10,30 +10,40 @@
  const status=document.createElement('p');status.setAttribute('role','status');
  const retry=document.createElement('button');retry.type='button';
  const manual=document.createElement('a');manual.href=chrome.runtime.getURL('update.html');manual.target='_blank';manual.rel='noopener';
- const selector=document.createElement('select');selector.className='gdh-environment-select';selector.hidden=true;
+ const developerButton=document.createElement('button');developerButton.type='button';developerButton.className='gdh-developer-button';developerButton.hidden=true;
  const switchStatus=document.createElement('span');switchStatus.setAttribute('role','status');
- selector.addEventListener('change',async()=>{
-  const target=selector.value;selector.disabled=true;switchStatus.textContent='';
-  try{
-   const result=await chrome.runtime.sendMessage({type:'GDH_UPDATE_SWITCH_ENVIRONMENT',environment:target});
-   if(!result?.ok)throw Error('SWITCH_FAILED');
-   await check(true);
-  }catch{switchStatus.textContent=tr('環境変更に失敗しました。更新ヘルパーと設定ファイルを確認してください。','Unable to switch environment. Check the update helper and configuration.');}
-  finally{show();}
+ const dialog=document.createElement('dialog');dialog.className='gdh-access-dialog';
+ const heading=document.createElement('h2'),passwordLabel=document.createElement('label'),password=document.createElement('input'),confirm=document.createElement('button'),cancel=document.createElement('button'),message=document.createElement('p');
+ password.type='password';password.autocomplete='off';password.maxLength=32;message.setAttribute('role','status');
+ passwordLabel.append(password);confirm.type=cancel.type='button';
+ dialog.append(heading,passwordLabel,confirm,cancel,message);document.body.append(dialog);
+ developerButton.addEventListener('click',()=>{
+  if(!config)return;
+  heading.textContent=tr('開発者用モード','Developer modes');
+  if(passwordLabel.firstChild===password)passwordLabel.insertBefore(document.createTextNode(tr('切替コード：','Mode code: ')),password);
+  password.setAttribute('aria-label',tr('パスワード','Password'));
+  confirm.textContent=tr('切り替え','Switch');cancel.textContent=tr('閉じる','Close');message.textContent='';password.value='';dialog.showModal();password.focus();
  });
- panel.append(status,retry,manual,selector,switchStatus);document.body.append(panel);
+ cancel.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{password.value='';message.textContent='';});
+ confirm.addEventListener('click',async()=>{
+  if(!password.value||confirm.disabled)return;
+  confirm.disabled=true;const secret=password.value;password.value='';
+  try{
+   const result=await chrome.runtime.sendMessage({type:'GDH_UPDATE_SWITCH_ENVIRONMENT',password:secret});
+   if(!result?.ok){message.textContent=tr('切替コードを確認してください。','Check the mode code.');return;}
+   dialog.close();latest=null;draw();await check(true);
+  }catch{message.textContent=tr('環境変更に失敗しました。','Unable to switch environment.');}
+  finally{confirm.disabled=false;}
+ });
+ password.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();confirm.click();}});
+ panel.append(status,retry,manual,developerButton,switchStatus);document.body.append(panel);
  let state='checking',detail='';
  function show(){
   const labels={checking:tr('最新版を確認中…','Checking for updates…'),current:tr('最新版です。','Up to date.'),available:tr('最新版があります。','Update available.'),failed:tr('更新確認に失敗しました。','Update check failed.')};
-  status.textContent=(config?.environment==='personal'?tr('個人開発 · ','Personal · '):config?.environment==='development'?tr('開発環境 · ','Development · '):'')+'v'+current+' · '+labels[state]+(detail?' ('+detail+')':'');
+  status.textContent=(config?.developmentMode?tr('開発環境 · ','Development · '):'')+(config?.environment==='personal'?'GitHub · ':'')+'v'+current+' · '+labels[state]+(detail?' ('+detail+')':'');
   retry.textContent=tr('再確認','Check again');retry.disabled=busy;
   manual.textContent=tr('更新・設定','Updates and setup');
-  selector.hidden=!(config?.role>=2);selector.disabled=busy;
-  if(!selector.hidden){
-   selector.setAttribute('aria-label',tr('利用環境','Update environment'));
-   selector.replaceChildren(...gdhAllowedEnvironments(config.role).map(value=>{const option=document.createElement('option');option.value=value;option.textContent=value==='personal'?tr('個人開発','Personal'):value==='development'?tr('開発環境','Development'):tr('本番環境','Production');return option;}));
-   selector.value=config.environment;
-  }
+  developerButton.hidden=false;developerButton.disabled=busy||!config;developerButton.textContent=[config?.developmentMode?tr('開発環境モード','Development mode'):'',config?.environment==='personal'?tr('GitHubモード','GitHub mode'):''].filter(Boolean).join(' + ')||tr('開発者用','Developer');
  }
  retry.addEventListener('click',()=>check(true));
  function draw(){
@@ -56,7 +66,7 @@
  }
  async function check(force=false){
   if(busy)return;busy=true;state='checking';detail='';show();
-  try{config=null;await load(force);}catch(error){latest=null;banner?.remove();banner=null;state='failed';detail=error.name==='AbortError'?'TIMEOUT':/^HTTP \d{3}$/.test(error.message)?error.message:error.name==='SyntaxError'||['INVALID_RESPONSE','INVALID_CONFIG'].includes(error.message)?'INVALID_RESPONSE':'NETWORK';}
+  try{config=null;await load(force);}catch(error){latest=null;banner?.remove();banner=null;state='failed';detail=error.message==='AUTH_REQUIRED'?'AUTH_REQUIRED':error.name==='AbortError'?'TIMEOUT':/^HTTP \d{3}$/.test(error.message)?error.message:error.name==='SyntaxError'||['INVALID_RESPONSE','INVALID_CONFIG'].includes(error.message)?'INVALID_RESPONSE':'NETWORK';}
   finally{busy=false;show();}
  }
  function received(){state=compare(latest,current)>0?'available':'current';draw();}
@@ -66,10 +76,7 @@
   if(!force&&cached&&Date.now()-cached.checkedAt<300000&&/^\d+\.\d+\.\d+$/.test(cached.version)){latest=cached.version;received();return;}
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);
   try{
-   const response=await fetch(config.endpoint,{credentials:'omit',redirect:config.environment==='personal'?'follow':'error',cache:'no-store',signal:controller.signal,headers:{Accept:'application/json'}});
-   if(!response.ok)throw Error('HTTP '+response.status);
-   const release=await response.json();
-   latest=gdhValidateUpdateRelease(release,config).version;
+   latest=(await gdhFetchUpdateRelease(config,controller.signal)).version;
    await chrome.storage.local.set({[config.cacheKey]:{checkedAt:Date.now(),version:latest}});received();
   }finally{clearTimeout(timer);}
  }
