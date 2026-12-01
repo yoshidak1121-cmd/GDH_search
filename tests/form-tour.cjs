@@ -1,8 +1,9 @@
 'use strict';
+const fs=require('node:fs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const origin='https://global-service.fa-cnc.idc-t.melco.co.jp';
+const origin='https://global-service-dev.fa-cnc.idc-t.melco.co.jp';
 const scopes={machine:['NCシステム型名','工作機械モデル番号','サービスセンター'],契約情報:['契約ID','契約元拠点','契約者'],販売情報:['販売ID','販売会社','機械代理店','機械代理店住所'],出荷情報:['出荷ID','輸出国','輸入国'],設置先情報:['設置ID','エンドユーザー','設置先住所']};
 function fixture(scope){return `<!doctype html><meta charset="utf-8"><title>${scope==='machine'?'機械情報 登録／更新':scope}</title><h1>${scope==='machine'?'機械情報 登録／更新':scope}</h1><form><table><tr><th>NCシリアル番号</th><td><input readonly value="SYNTHETIC-PRIVATE-SERIAL"></td></tr>${scopes[scope].map((label,i)=>`<tr><th>${label}</th><td><input readonly value="SYNTHETIC-PRIVATE-${i}"><button type="button" class="lookup" aria-label="参照"><span title="検索">⌕</span></button></td></tr>`).join('')}</table><button type="submit">登録</button><button type="button" id="allocate">仮採番</button></form>${scope==='machine'?Object.keys(scopes).slice(1).map((s,i)=>`<section><h2>${s}</h2><button type="button" data-scope="${s}" data-index="${i}">新規登録</button></section>`).join(''):''}<script>
 window.writes=0;window.opens=0;document.querySelector('form').onsubmit=e=>{e.preventDefault();writes++};document.querySelector('#allocate').onclick=()=>writes++;
@@ -12,7 +13,7 @@ for(const b of document.querySelectorAll('[data-scope]'))b.onclick=()=>window.op
 const lookup=`<!doctype html><meta charset="utf-8"><button type="button" aria-expanded="false" id="detail">詳細検索</button><table hidden><tr><th>顧客ID</th><td><input></td><td><select><option>を含む</option><option>と一致する</option></select></td></tr><tr><th>顧客住所ID</th><td><input></td></tr></table><button type="button" onclick="parent.writes++">選択</button><script>document.querySelector('#detail').onclick=e=>{e.currentTarget.setAttribute('aria-expanded','true');document.querySelector('table').hidden=false;};</script>`;
 async function until(fn,predicate,message,timeout=120000){const end=Date.now()+timeout;let last;while(Date.now()<end){last=await fn();if(predicate(last))return last;await new Promise(r=>setTimeout(r,200));}assert.fail(message+' '+JSON.stringify(last));}
 (async()=>{
- const extension=path.resolve('dist/GDH_Search_Extension');
+ const extension=path.resolve('dist/GDH_Search_Extension');const configFile=path.join(extension,'gdh-config.jsonc'),originalConfig=fs.readFileSync(configFile,'utf8');fs.writeFileSync(configFile,JSON.stringify({role:2,environment:'development',developmentMode:true}));
  const context=await chromium.launchPersistentContext('',{channel:process.env.TEST_CHROMIUM_EXECUTABLE?undefined:'chromium',executablePath:process.env.TEST_CHROMIUM_EXECUTABLE,headless:true,args:['--no-sandbox','--disable-extensions-except='+extension,'--load-extension='+extension]});
  try{
   const requests=[];await context.route(/^https?:/,route=>{const req=route.request(),u=new URL(req.url());requests.push(req.method());if(u.origin!==origin)return route.abort();if(u.pathname==='/cncservice/tour-main')return route.fulfill({contentType:'text/html',body:fixture('machine')});if(u.pathname==='/cncservice/tour-lookup')return route.fulfill({contentType:'text/html',body:lookup});const m=u.pathname.match(/tour-child-([0-3])$/);if(m)return route.fulfill({contentType:'text/html',body:fixture(Object.keys(scopes)[Number(m[1])+1])});return route.abort();});
@@ -46,5 +47,5 @@ async function until(fn,predicate,message,timeout=120000){const end=Date.now()+t
   await host.reload();await ui.locator('#start').click();await until(()=>host.locator('[role=dialog]').count(),n=>n===1,'third lookup open');
   await host.locator('h1').click();await until(read,r=>r?.status==='user-interaction','manual action stops tour');
   console.log('form tour: MV3, four popup windows, nested iframe details, 16 lookups, no writes/selection, private output, unknown controls, stop and reload passed');
- }finally{await context.close();}
+ }finally{await context.close();fs.writeFileSync(configFile,originalConfig);}
 })().catch(e=>{console.error(e);process.exitCode=1;});

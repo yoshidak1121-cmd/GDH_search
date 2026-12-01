@@ -55,6 +55,6 @@ async function gdhRequireDeveloperTab(tabId){
  if(url.origin!==GDH_UPDATE_DEV_ORIGIN||!url.pathname.startsWith('/cncservice/'))throw Error('WRONG_PAGE');
 }
 async function gdhOpenDeveloperPage(){
- try{await gdhRequireDeveloper();document.body.hidden=false;return true;}
+ try{await gdhRequireDeveloper();chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.gdhDeveloperModeChanged)location.reload();});document.body.hidden=false;return true;}
  catch{document.body.replaceChildren();const p=document.createElement('p');p.textContent='開発者専用：開発環境モード（AdminDev）を有効にしてください。';document.body.append(p);document.body.hidden=false;return false;}
 }

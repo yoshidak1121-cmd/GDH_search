@@ -1,8 +1,9 @@
 'use strict';
+const fs=require('node:fs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {chromium}=require('playwright');
-const origin='https://global-service.fa-cnc.idc-t.melco.co.jp';
+const origin='https://global-service-dev.fa-cnc.idc-t.melco.co.jp';
 const fixture=`<!doctype html><meta charset="utf-8"><title>機械情報 登録／更新</title><h1>機械情報 登録 / 更新</h1>
 <form id="fixture"><table><tbody>
 <tr><th><label for="nc">NCシステム型名</label></th><td><input id="nc" readonly value="SYNTHETIC-PRIVATE-NC"><button type="button" id="lookup">参照</button></td></tr>
@@ -21,7 +22,7 @@ async function until(operation,predicate,message){
  assert.fail(message+' '+JSON.stringify(result));
 }
 (async()=>{
- const extension=path.resolve('dist/GDH_Search_Extension');
+ const extension=path.resolve('dist/GDH_Search_Extension');const configFile=path.join(extension,'gdh-config.jsonc'),originalConfig=fs.readFileSync(configFile,'utf8');fs.writeFileSync(configFile,JSON.stringify({role:2,environment:'development',developmentMode:true}));
  const context=await chromium.launchPersistentContext('',{channel:process.env.TEST_CHROMIUM_EXECUTABLE?undefined:'chromium',executablePath:process.env.TEST_CHROMIUM_EXECUTABLE,headless:true,args:['--no-sandbox','--disable-extensions-except='+extension,'--load-extension='+extension]});
  try{
   const requests=[];
@@ -69,7 +70,7 @@ async function until(operation,predicate,message){
   const savedRevision=report.revision;
   await host.evaluate(()=>document.querySelector('#machine').value='SYNTHETIC-PRIVATE-AFTER-STOP');
   await new Promise(resolve=>setTimeout(resolve,350));
-  const snap=await worker.evaluate(async(session)=>{const [tab]=await chrome.tabs.query({url:'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/synthetic-registration'});const [r]=await chrome.scripting.executeScript({target:{tabId:tab.id},world:'ISOLATED',func:s=>window.__gdhRegistrationObservationV1.snapshot(),args:[session]});return r.result;},report.sessionId);
+  const snap=await worker.evaluate(async(session)=>{const [tab]=await chrome.tabs.query({url:'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/synthetic-registration'});const [r]=await chrome.scripting.executeScript({target:{tabId:tab.id},world:'ISOLATED',func:s=>window.__gdhRegistrationObservationV1.snapshot(),args:[session]});return r.result;},report.sessionId);
   assert.equal(snap.revision,savedRevision,'stopped observer no longer samples');
   await ui.reload();await until(()=>ui.locator('#copyInvestigation').isEnabled(),Boolean,'saved report restored');
   assert.equal((await read()).revision,savedRevision,'opening result never restarts recording');
@@ -88,5 +89,5 @@ async function until(operation,predicate,message){
   await until(()=>ui.locator('#investigationStatus').textContent(),s=>s.includes('「機械情報 登録／更新」を開いて'),'wrong screen rejected');
   assert.equal(await host.evaluate(()=>!!window.__gdhRegistrationObservationV1),false);
   console.log('form investigation: MV3 injection, no writes, private values excluded, iframe schema, silent resets, stop, persistence, copy fallback, navigation and wrong-screen checks passed');
- }finally{await context.close();}
+ }finally{await context.close();fs.writeFileSync(configFile,originalConfig);}
 })().catch(error=>{console.error(error);process.exitCode=1;});

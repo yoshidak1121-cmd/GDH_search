@@ -47,6 +47,9 @@ jobs:
       - run: node tests/dashboard.cjs
       - run: node tests/gdh-export.cjs
       - run: node tests/extension.cjs
+      - run: node tests/extension.cjs
+        env:
+          TEST_GDH_ENV: dev
       - run: node tests/getdata-live.cjs
       - run: node tests/form-investigation.cjs
       - run: node tests/form-tour.cjs

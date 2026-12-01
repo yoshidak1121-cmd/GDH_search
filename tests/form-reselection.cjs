@@ -6,9 +6,9 @@ const path=require('node:path');
  const browser=await chromium.launch({channel:process.env.TEST_CHROMIUM_EXECUTABLE?undefined:'chromium',executablePath:process.env.TEST_CHROMIUM_EXECUTABLE,headless:true,args:['--no-sandbox']});
  try{
  const page=await browser.newPage();
- await page.route('https://global-service.fa-cnc.idc-t.melco.co.jp/**',r=>r.fulfill({contentType:'text/html',body:'<h1>機械情報 登録／更新</h1>'}));
+ await page.route('https://global-service-dev.fa-cnc.idc-t.melco.co.jp/**',r=>r.fulfill({contentType:'text/html',body:'<h1>機械情報 登録／更新</h1>'}));
  for(const scenario of ['same','duplicate','unmarked','absent','empty','changed','timeout','stop','manual','diag-split','diag-empty','diag-cap','diag-stop','diag-search','diag-search-timeout','diag-search-ambiguous','diag-search-stop']){
-  await page.goto('https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/test');
+  await page.goto('https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/test');
   await page.evaluate(scenario=>{
    const labels=['NCシステム型名','工作機械モデル番号','サービスセンター'];
    window.selected=0;window.writes=0;

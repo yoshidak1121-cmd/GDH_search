@@ -5,11 +5,11 @@ const fs=require('node:fs'),vm=require('node:vm');
 const scope={};vm.runInNewContext(fs.readFileSync('extension/getdata-catalog.js','utf8'),scope);
 const catalog=scope.GdhMigrationCatalog.tables;
 const {chromium}=require('playwright');
-const origin='https://global-service.fa-cnc.idc-t.melco.co.jp';
+const origin='https://global-service-dev.fa-cnc.idc-t.melco.co.jp';
 const rpc='/cncservice/tablemaintenance(2f)views(2f)table(5f)edit.jssprpc';
 const columns=['contract_id','contract_no','contract_type','contract_period','contract_start_date','contract_end_date','contract_from_location_code','contractor_id','contract_notes','nc_serial_no','del_flg','ins_user_id','upd_user_id','ins_date','ins_id','ins_pgmid','upd_date','upd_id','upd_pgmid'];
 (async()=>{
- const extension=path.resolve('dist/GDH_Search_Extension');
+ const extension=path.resolve('dist/GDH_Search_Extension');const configFile=path.join(extension,'gdh-config.jsonc'),originalConfig=fs.readFileSync(configFile,'utf8');fs.writeFileSync(configFile,JSON.stringify({role:2,environment:'development',developmentMode:true}));
  const context=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,args:['--disable-extensions-except='+extension,'--load-extension='+extension]});
  try{
   let mode='success',posts=[],blocked=[],release;
@@ -25,7 +25,7 @@ const columns=['contract_id','contract_no','contract_type','contract_period','co
   </script>`;
   await context.route(/^https?:/,async route=>{
    const req=route.request(),url=new URL(req.url());
-   if(url.href==='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json')return route.fulfill({contentType:'application/json',body:JSON.stringify({tag_name:'v0.0.0',draft:false,prerelease:false,assets:[{name:'GDH_Search_Setup_v0.0.0.zip',browser_download_url:'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/GDH_Search_Setup_v0.0.0.zip',sha256:'a'.repeat(64)}]})});
+   if(url.href==='https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json')return route.fulfill({contentType:'application/json',body:JSON.stringify({tag_name:'v0.0.0',draft:false,prerelease:false,assets:[{name:'GDH_Search_Setup_v0.0.0.zip',browser_download_url:'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/GDH_Search_Setup_v0.0.0.zip',sha256:'a'.repeat(64)}]})});
    if(url.origin===origin&&url.pathname==='/cncservice/synthetic-table')return route.fulfill({contentType:'text/html',body:html});
    if(url.origin===origin&&['/cncservice/synthetic-nc','/cncservice/synthetic-model'].includes(url.pathname))return route.fulfill({contentType:'text/html',body:html.replaceAll('ZGDDTB_CONTRACT_INFO',url.pathname.endsWith('-nc')?'ZGDDTB_NC_INFO_RS':'ZGDDTM_NC_MODEL')});
    if(url.origin===origin&&url.pathname===rpc){
@@ -67,7 +67,7 @@ const columns=['contract_id','contract_no','contract_type','contract_period','co
   let accept=false;ui.on('dialog',dialog=>accept?dialog.accept():dialog.dismiss());
   await ui.locator('#liveRun').click();assert.equal(posts.length,0);
   accept=true;await ui.locator('#liveRun').click();
-  await ui.locator('#validationResult').filter({hasText:'本番読み取り成功：100件・19項目'}).waitFor();
+  await ui.locator('#validationResult').filter({hasText:'開発環境読み取り成功：100件・19項目'}).waitFor();
   await ui.locator('#schemaReview summary').first().click();
   assert.equal(await ui.locator('#schemaRows tr').count(),19);assert.equal(await ui.locator('#unavailableCsv li').count(),24);assert.equal(await ui.locator('#keyRows tr').count(),4);
   assert(!(await ui.locator('body').textContent()).includes('SYNTHETIC-ID-'));
@@ -150,8 +150,8 @@ const columns=['contract_id','contract_no','contract_type','contract_period','co
   if(release)release();assert.equal(posts.length,beforeDisconnect+1);
   await ui.evaluate(()=>{chrome.runtime.sendMessage=window.fixtureRuntimeSend;delete window.fixtureRuntimeSend;});
   await ui.locator('#validationClose').click();
-  const saved=await ui.evaluate(()=>chrome.storage.local.get(null));assert.equal(saved.gdhGetDataValidationEnabled,false);assert(Object.keys(saved).every(key=>['gdhGetDataValidationEnabled','gdhInternalReleaseInfo'].includes(key)));
+  const saved=await ui.evaluate(()=>chrome.storage.local.get(null));assert.equal(saved.gdhGetDataValidationEnabled,false);assert(Object.keys(saved).every(key=>['gdhGetDataValidationEnabled','gdhDevelopmentReleaseInfo'].includes(key)));
   assert.deepEqual(blocked,[]);
   console.log('PASS: real MV3 worker/MAIN transport, explicit confirmation/OFF gate, current RPC URL, native serializer/security headers/receiver, 1 page/100 max, metadata only, HTTP/auth/invalid/empty, duplicate guard, wrong table/URL/sender, progress/stop/late injection/channel loss, no records/tokens saved, synthetic routes only');
- }finally{await context.close();}
+ }finally{await context.close();fs.writeFileSync(configFile,originalConfig);}
 })().catch(e=>{console.error(e);process.exitCode=1;});

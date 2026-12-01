@@ -13,7 +13,7 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
  const context=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,ignoreDefaultArgs:['--disable-extensions'],args:['--enable-unsafe-extension-debugging']});
  try{
   let loads=0,checks=0,checkFailure=true;const otherRequests=[];
-  const origin='https://global-service.fa-cnc.idc-t.melco.co.jp';
+  const origin=development?'https://global-service-dev.fa-cnc.idc-t.melco.co.jp':'https://global-service.fa-cnc.idc-t.melco.co.jp';
   await context.addCookies([{name:'fixture_session',value:'synthetic',url:new URL(endpoint).origin,secure:true,sameSite:'None'}]);
   await context.route(/^https?:/,async route=>{
    const url=new URL(route.request().url());

@@ -81,6 +81,7 @@
    await chrome.storage.local.set({[config.cacheKey]:{checkedAt:Date.now(),version:latest}});received();
   }finally{clearTimeout(timer);}
  }
+ chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.gdhDeveloperModeChanged)check(true);});
  new MutationObserver(()=>{show();draw();}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  check().catch(()=>{});
 })();
