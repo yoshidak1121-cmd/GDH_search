@@ -40,3 +40,21 @@ async function gdhFetchUpdateRelease(config,signal){
  const release=await response.json();
  return {release,...gdhValidateUpdateRelease(release,config)};
 }
+
+const GDH_UPDATE_DEV_ORIGIN='https://global-service-dev.fa-cnc.idc-t.melco.co.jp';
+const GDH_UPDATE_PROD_ORIGIN='https://global-service.fa-cnc.idc-t.melco.co.jp';
+function gdhSelectedOrigin(config){return config.developmentMode?GDH_UPDATE_DEV_ORIGIN:GDH_UPDATE_PROD_ORIGIN;}
+async function gdhRequireDeveloper(){
+ const config=await gdhLoadUpdateConfig();
+ if(!config.developmentMode||config.role<2)throw Error('DEVELOPER_MODE_REQUIRED');
+ return config;
+}
+async function gdhRequireDeveloperTab(tabId){
+ await gdhRequireDeveloper();
+ const tab=await chrome.tabs.get(tabId),url=new URL(tab.url||'about:blank');
+ if(url.origin!==GDH_UPDATE_DEV_ORIGIN||!url.pathname.startsWith('/cncservice/'))throw Error('WRONG_PAGE');
+}
+async function gdhOpenDeveloperPage(){
+ try{await gdhRequireDeveloper();document.body.hidden=false;return true;}
+ catch{document.body.replaceChildren();const p=document.createElement('p');p.textContent='開発者専用：開発環境モード（AdminDev）を有効にしてください。';document.body.append(p);document.body.hidden=false;return false;}
+}

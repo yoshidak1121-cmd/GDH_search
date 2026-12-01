@@ -6,7 +6,7 @@
  const hostOrigin=url=>{try{const u=new URL(url);return GDH_SEARCH_ORIGINS.has(u.origin)&&u.pathname.startsWith('/cncservice/')?u.origin:null;}catch{return null;}};
  const viewer=url=>{try{const u=new URL(url);return u.protocol==='chrome-extension:'&&u.hostname===chrome.runtime.id&&u.pathname==='/viewer.html';}catch{return false;}};
  const get=async key=>(await chrome.storage.session.get(key))[key];
- async function source(tabId,origin){const tab=await chrome.tabs.get(tabId);if(hostOrigin(tab.url)!==origin)throw Error('SOURCE_UNAVAILABLE');}
+ async function source(tabId,origin){const tab=await chrome.tabs.get(tabId);if(hostOrigin(tab.url)!==origin||gdhSelectedOrigin(await gdhLoadUpdateConfig())!==origin)throw Error('SOURCE_UNAVAILABLE');}
  async function finish(viewerId,binding){
   const job=await get(pendingPrefix+binding.sourceTabId);
   if(job?.viewerId===viewerId){await chrome.storage.session.remove(pendingPrefix+binding.sourceTabId);await chrome.tabs.sendMessage(binding.sourceTabId,{type:'GDH_TAB_EXPORT_CLEAR',requestId:job.requestId}).catch(()=>{});}

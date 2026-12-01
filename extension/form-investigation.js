@@ -4,7 +4,7 @@
 function observeGdhRegistration(command, sessionId, formScope) {
  'use strict';
  formScope ??= "machine";
- const origin='https://global-service.fa-cnc.idc-t.melco.co.jp';
+ const origin='https://global-service-dev.fa-cnc.idc-t.melco.co.jp';
  const key='__gdhRegistrationObservationV1';
  if(location.origin!==origin||!location.pathname.startsWith('/cncservice/'))return {ok:false,code:'WRONG_PAGE'};
  const prior=window[key];

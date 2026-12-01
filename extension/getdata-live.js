@@ -14,7 +14,7 @@ async function readGdhContractPage(config){
  if(state.active&&state.active.deadline>Date.now())return fail('BUSY');
  if(state.active){try{state.active.xhr.abort();}catch{}state.active=null;}
 
- const origin='https://global-service.fa-cnc.idc-t.melco.co.jp';
+ const origin='https://global-service-dev.fa-cnc.idc-t.melco.co.jp';
  const path='/cncservice/tablemaintenance(2f)views(2f)table(5f)edit.jssprpc';
  const defaultColumns=['contract_id','contract_no','contract_type','contract_period','contract_start_date','contract_end_date','contract_from_location_code','contractor_id','contract_notes','nc_serial_no','del_flg','ins_user_id','upd_user_id','ins_date','ins_id','ins_pgmid','upd_date','upd_id','upd_pgmid'];
  const table=config?.table||'ZGDDTB_CONTRACT_INFO';

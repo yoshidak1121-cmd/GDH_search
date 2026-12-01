@@ -43,6 +43,7 @@
   status.textContent=(config?.developmentMode?tr('開発環境 · ','Development · '):'')+(config?.environment==='personal'?'GitHub · ':'')+'v'+current+' · '+labels[state]+(detail?' ('+detail+')':'');
   retry.textContent=tr('再確認','Check again');retry.disabled=busy;
   manual.textContent=tr('更新・設定','Updates and setup');
+  document.querySelectorAll('[data-developer-only]').forEach(element=>{element.hidden=!(config?.developmentMode&&config.role>=2);});
   developerButton.hidden=false;developerButton.disabled=busy||!config;developerButton.textContent=[config?.developmentMode?tr('開発環境モード','Development mode'):'',config?.environment==='personal'?tr('GitHubモード','GitHub mode'):''].filter(Boolean).join(' + ')||tr('開発者用','Developer');
  }
  retry.addEventListener('click',()=>check(true));
