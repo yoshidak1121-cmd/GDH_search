@@ -56,7 +56,7 @@
  }
  async function check(force=false){
   if(busy)return;busy=true;state='checking';detail='';show();
-  try{await load(force);}catch(error){config=null;latest=null;banner?.remove();banner=null;state='failed';detail=error.name==='AbortError'?'TIMEOUT':/^HTTP \d{3}$/.test(error.message)?error.message:error.name==='SyntaxError'||['INVALID_RESPONSE','INVALID_CONFIG'].includes(error.message)?'INVALID_RESPONSE':'NETWORK';}
+  try{config=null;await load(force);}catch(error){latest=null;banner?.remove();banner=null;state='failed';detail=error.name==='AbortError'?'TIMEOUT':/^HTTP \d{3}$/.test(error.message)?error.message:error.name==='SyntaxError'||['INVALID_RESPONSE','INVALID_CONFIG'].includes(error.message)?'INVALID_RESPONSE':'NETWORK';}
   finally{busy=false;show();}
  }
  function received(){state=compare(latest,current)>0?'available':'current';draw();}

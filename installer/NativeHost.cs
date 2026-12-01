@@ -37,7 +37,7 @@ public class GdhNativeHost {
         return (role>=1&&role<=3&&environment=="production")||(role>=2&&role<=3&&environment=="development")||(role==3&&environment=="personal");
     }
     static Dictionary<string,object> ParseConfig(string text) {
-        string clean=Regex.Replace(text,@"([\""](?:\\.|[^\""\\])*[\""])|//[^\r\n]*",m=>m.Groups[1].Success?m.Value:"");
+        string clean=Regex.Replace(text,@"(""(?:\\.|[^""\\])*"")|//[^\r\n]*",m=>m.Groups[1].Success?m.Value:"");
         var config=Json.Deserialize<Dictionary<string,object>>(clean);
         if(config==null||config.Count!=2||!config.ContainsKey("role")||!config.ContainsKey("environment")||!(config["role"] is int)||!Allowed((int)config["role"],config["environment"] as string))throw new IOException();
         return config;

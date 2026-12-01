@@ -5,7 +5,7 @@ const environment=process.env.TEST_GDH_UPDATE_CHANNEL||'production',personal=env
 const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join(extension,'manifest.json');
 (async()=>{
  const original=fs.readFileSync(manifestFile,'utf8'),current=JSON.parse(original).version;
- const configFile=path.join(extension,'gdh-config.json'),originalConfig=fs.readFileSync(configFile,'utf8');fs.writeFileSync(configFile,JSON.stringify({environment}));
+ const configFile=path.join(extension,'gdh-config.jsonc'),originalConfig=fs.readFileSync(configFile,'utf8');fs.writeFileSync(configFile,JSON.stringify({role:personal?3:development?2:1,environment})+' // test comment');
  const parts=current.split('.').map(Number);parts[2]++;const next=parts.join('.');
  const prefix=personal?'https://github.com/yoshidak1121-cmd/GDH_search/releases/download/v'+next+'/':development?'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/':'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/';
  const endpoint=personal?'https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release-personal.json':prefix+'gdh-release.json';
@@ -32,6 +32,8 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
   const frame=await viewerPromise;await frame.waitForLoadState();
   await frame.locator('.gdh-update-check').filter({hasText:'HTTP 403'}).waitFor();
   assert.equal(await frame.locator('.gdh-update-banner').count(),0);
+  assert.equal(await frame.locator('.gdh-environment-select').isVisible(),personal||development);
+  if(personal||development)assert.deepEqual(await frame.locator('.gdh-environment-select option').evaluateAll(items=>items.map(x=>x.value)),personal?['production','development','personal']:['production','development']);
   await frame.locator('body').evaluate(environment=>chrome.storage.local.set({[{personal:'gdhPersonalReleaseInfo',development:'gdhDevelopmentReleaseInfo',production:'gdhInternalReleaseInfo'}[environment]]:{checkedAt:Date.now(),version:chrome.runtime.getManifest().version}}),environment);
   checkFailure=false;await frame.getByRole('button',{name:'再確認',exact:true}).click();
   await frame.locator('.gdh-update-banner').filter({hasText:'最新版があります'}).waitFor();assert.equal(checks,2);
@@ -54,7 +56,7 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
   const guide=await guidePromise;await guide.waitForLoadState();
   await guide.locator('#updateStatus').filter({hasText:'取得・確認'}).waitFor();
   const messages=await worker.evaluate(()=>globalThis.fixtureNativeMessages);
-  assert.deepEqual(messages,[{action:'update',version:next}]);
+  assert.deepEqual(messages,[{action:'update',version:next,environment}]);
   assert.equal(loads,1);
   // The synthetic helper replaces only this ignored build manifest, then reports success.
   fs.writeFileSync(manifestFile,JSON.stringify({...JSON.parse(original),version:next}));
@@ -65,6 +67,6 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
   const state=await newWorker.evaluate(()=>gdhUpdateState);assert.equal(state.phase,'done');assert.equal(state.reloaded,1);
   const pending=await newWorker.evaluate(()=>chrome.storage.local.get('gdhUpdatePending'));assert.equal(pending.gdhUpdatePending,undefined);
   if(!guide.isClosed())await guide.locator('#updateStatus').filter({hasText:'更新完了'}).waitFor();
-  console.log('PASS: visible HTTP failure, manual retry bypasses cache, release metadata without API or cookies, exact update prompt, Yes starts native version-only request, replaced files are reloaded, original GDH document receives exactly one automatic F5, pending state cleared');
+  console.log('PASS: visible HTTP failure, manual retry bypasses cache, release metadata without API or cookies, exact update prompt, Yes starts native version and environment request, replaced files are reloaded, original GDH document receives exactly one automatic F5, pending state cleared');
  }finally{await context.close();fs.writeFileSync(manifestFile,original);fs.writeFileSync(configFile,originalConfig);}
 })().catch(error=>{console.error(error);process.exitCode=1;});

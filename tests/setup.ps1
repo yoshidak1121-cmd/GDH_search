@@ -43,6 +43,7 @@ try {
  $extension=Join-Path $fixture 'GDH_Search_Extension'
  New-Item -ItemType Directory -Path $extension -Force | Out-Null
  foreach ($name in @('Setup.ps1','Browser.ps1','NativeHost.cs','NativeHost.ps1','Update.bat','Update.ps1')) { Copy-Item -LiteralPath (Join-Path $root "installer\$name") -Destination $fixture }
+ Copy-Item -LiteralPath (Join-Path $root 'extension\gdh-config.jsonc') -Destination $extension
  $manifest=@{name='GDH 機械情報 拡張検索';manifest_version=3;version='1.0.0'}
  $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $extension 'manifest.json') -Encoding UTF8
  Set-Content -LiteralPath (Join-Path $extension 'old.txt') -Value 'synthetic'
@@ -52,8 +53,15 @@ try {
  $target=Join-Path $base 'Extension'
  Assert (Test-Path -LiteralPath (Join-Path $target 'old.txt')) 'First file'
  Assert (Test-Path -LiteralPath (Join-Path $base 'Update.bat')) 'Persistent updater'
- Assert ((Get-Content -LiteralPath (Join-Path $target 'gdh-config.json') -Raw | ConvertFrom-Json).environment -eq 'production') 'Production default'
- Set-Content -LiteralPath (Join-Path $target 'gdh-config.json') -Value '{"environment":"development"}' -Encoding ASCII
+ Assert ((Read-GdhUpdateConfig (Join-Path $target 'gdh-config.jsonc')).environment -eq 'production') 'Production default'
+ $configPath=Join-Path $target 'gdh-config.jsonc'
+ $customConfig='{ "role": 2, "environment": "development" } // preserve comment'
+ Set-Content -LiteralPath $configPath -Value $customConfig -Encoding ASCII
+ $savedConfig=Get-Content -LiteralPath $configPath -Raw
+ Assert ((Read-GdhUpdateConfig $configPath).role -eq 2) 'Admin role'
+ Set-Content -LiteralPath $configPath -Value '{"role":1,"environment":"personal"}' -Encoding ASCII
+ MustFail { Read-GdhUpdateConfig $configPath }
+ Set-Content -LiteralPath $configPath -Value $customConfig -Encoding ASCII
  Assert (!(Test-Path -LiteralPath (Join-Path $base 'setup.json'))) 'PrepareOnly stores no browser selection'
  Set-Content -LiteralPath (Join-Path $base 'unrelated.txt') -Value 'keep'
  $manifest.version='1.0.1';$manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $extension 'manifest.json') -Encoding UTF8
@@ -61,8 +69,9 @@ try {
  & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $fixture 'Setup.ps1') -PrepareOnly -Language en
  Assert ($LASTEXITCODE -eq 0) 'Update placement'
  Assert (Test-Path -LiteralPath (Join-Path $target 'new.txt')) 'New file'
- Assert ((Get-Content -LiteralPath (Join-Path $target 'gdh-config.json') -Raw | ConvertFrom-Json).environment -eq 'development') 'Environment preserved'
- Set-Content -LiteralPath (Join-Path $target 'gdh-config.json') -Value '{"environment":"production"}' -Encoding ASCII
+ Assert ((Read-GdhUpdateConfig $configPath).environment -eq 'development') 'Environment preserved'
+ Assert ((Get-Content -LiteralPath $configPath -Raw) -ceq $savedConfig) 'Comments and role preserved'
+ Set-Content -LiteralPath $configPath -Value '{"role":1,"environment":"production"}' -Encoding ASCII
  Assert (!(Test-Path -LiteralPath (Join-Path $target 'old.txt'))) 'Stale file removed'
  Assert (@(Get-ChildItem -LiteralPath $base -Directory -Filter 'Backup-*').Count -eq 1) 'Backup kept'
  Assert ((Get-Content -LiteralPath (Join-Path $base 'unrelated.txt')) -eq 'keep') 'Unrelated files preserved'
