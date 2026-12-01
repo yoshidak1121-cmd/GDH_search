@@ -23,5 +23,17 @@ function gdhValidateUpdateRelease(release,config){
  const prefix=config.environment==='personal'?config.prefix+release.tag_name+'/':config.prefix;
  const a=release.assets?.[0];
  if(!Array.isArray(release.assets)||release.assets.length!==1||a?.name!==name||a.browser_download_url!==prefix+name||!(/^[a-fA-F0-9]{64}$/.test(a.sha256||'')))throw Error('INVALID_RESPONSE');
- return {version:release.tag_name.slice(1),url:a.browser_download_url};
+ return {version:release.tag_name.slice(1),url:a.browser_download_url,sha256:a.sha256};
+}
+
+function gdhUpdateFetchOptions(config,signal){
+ return {credentials:config.environment==='personal'?'omit':'include',redirect:config.environment==='personal'?'follow':'error',cache:'no-store',signal};
+}
+async function gdhFetchUpdateRelease(config,signal){
+ const response=await fetch(config.endpoint,{...gdhUpdateFetchOptions(config,signal),headers:{Accept:'application/json'}});
+ if(!response.ok)throw Error('HTTP '+response.status);
+ const type=response.headers.get('Content-Type')||'';
+ if(/text\/html/i.test(type))throw Error('AUTH_REQUIRED');
+ const release=await response.json();
+ return {release,...gdhValidateUpdateRelease(release,config)};
 }

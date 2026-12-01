@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([switch]$LibraryOnly,[switch]$Silent,[ValidatePattern('^\d+\.\d+\.\d+$')][string]$ExpectedVersion,[ValidateSet('production','development','personal')][string]$ExpectedEnvironment)
+param([switch]$LibraryOnly,[switch]$Silent,[ValidatePattern('^\d+\.\d+\.\d+$')][string]$ExpectedVersion,[ValidateSet('production','development','personal')][string]$ExpectedEnvironment,[string]$BrowserPackageDir)
 $ErrorActionPreference = 'Stop'
 function Read-GdhUpdateConfig([string]$Path) {
     if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { throw 'Missing update config' }
@@ -61,7 +61,20 @@ try {
     $config = Read-GdhUpdateConfig $configPath
     if ($ExpectedEnvironment -and $config.environment -cne $ExpectedEnvironment) { throw 'Update environment changed; check again' }
     $channel = Get-GdhUpdateChannel $config.environment
-    $release = Invoke-RestMethod -Uri $channel.Endpoint -TimeoutSec 30 -Headers @{ Accept='application/json'; 'User-Agent'='GDH-Search-Updater' }
+    if ($channel.Name -eq 'personal') {
+        if ($BrowserPackageDir) { throw 'Unexpected browser package' }
+        $release = Invoke-RestMethod -Uri $channel.Endpoint -TimeoutSec 30 -Headers @{ Accept='application/json'; 'User-Agent'='GDH-Search-Updater' }
+    } else {
+        if (!$BrowserPackageDir) { throw 'Open GDH in the logged-in browser and use the update button' }
+        $dir = [IO.Path]::GetFullPath($BrowserPackageDir)
+        $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
+        if ([IO.Path]::GetDirectoryName($dir) -ine $tempRoot -or [IO.Path]::GetFileName($dir) -notmatch '^GDH-BrowserUpdate-[a-f0-9]{32}$' -or ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid browser package directory' }
+        foreach ($name in @('release.json','package.zip')) {
+            $item = Get-Item -LiteralPath (Join-Path $dir $name)
+            if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid browser package' }
+        }
+        $release = Get-Content -LiteralPath (Join-Path $dir 'release.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    }
     if ($release -is [string]) { $release = $release | ConvertFrom-Json }
     $plan = Get-GdhReleasePlan $release $channel
     if($ExpectedVersion -and $plan.Version -ne $ExpectedVersion){throw 'Release changed; check again'}
@@ -74,7 +87,8 @@ try {
     $work = Join-Path ([IO.Path]::GetTempPath()) ('GDH-Update-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
     $packagePath = Join-Path $work $plan.Package
-    Invoke-WebRequest -UseBasicParsing -TimeoutSec 90 -Uri $plan.Url -OutFile $packagePath
+    if ($channel.Name -eq 'personal') { Invoke-WebRequest -UseBasicParsing -TimeoutSec 90 -Uri $plan.Url -OutFile $packagePath }
+    else { Copy-Item -LiteralPath (Join-Path $dir 'package.zip') -Destination $packagePath }
     Test-GdhPackage -PackagePath $packagePath -ChecksumText ($plan.Sha256 + '  ' + $plan.Package) -Name $plan.Package
     $expanded = Join-Path $work 'Expanded'
     Expand-Archive -LiteralPath $packagePath -DestinationPath $expanded

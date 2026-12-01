@@ -17,7 +17,7 @@
  }
 
  const manual=$('manualSetupDownload');
- manual.addEventListener('click',async event=>{event.preventDefault();try{const config=await gdhLoadUpdateConfig();const r=await fetch(config.endpoint,{credentials:'omit',cache:'no-store',redirect:config.environment==='personal'?'follow':'error'});if(!r.ok)throw Error('HTTP');const release=gdhValidateUpdateRelease(await r.json(),config);location.href=release.url;}catch{$('helperStatus').textContent=tr('更新ファイルを取得できません。','Cannot obtain the update package.');}});
+ manual.addEventListener('click',async event=>{event.preventDefault();try{const config=await gdhLoadUpdateConfig();const release=await gdhFetchUpdateRelease(config);location.href=release.url;}catch{$('helperStatus').textContent=tr('更新ファイルを取得できません。','Cannot obtain the update package.');}});
 
  $('browserHelp').href=edge?'https://support.microsoft.com/ja-jp/edge/add-turn-off-or-remove-extensions-in-microsoft-edge':'https://support.google.com/chrome_webstore/answer/2664769?hl=ja';
  $('registrationStep').textContent=english?(browser+': keep Developer mode enabled and reload this extension. For a first installation, choose Load unpacked.'):edge?'Edgeの「開発者モード」をオンにし、本ツールの ↻ を押します。初回は「展開して読み込み」です。':'Chromeの「デベロッパーモード」をオンにし、本ツールの ↻ を押します。初回は「パッケージ化されていない拡張機能を読み込む」です。';

@@ -20,6 +20,35 @@ public class GdhNativeHost {
         while(offset<count){int n=input.Read(buffer,offset,count-offset);if(n==0)throw new IOException();offset+=n;}
         return buffer;
     }
+    static Dictionary<string,object> ReadMessage(Stream input,int max) {
+        int size=BitConverter.ToInt32(Read(input,4),0);
+        if(size<1||size>max)throw new IOException();
+        return Json.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(Read(input,size)));
+    }
+    static string ReceiveBrowserPackage(Stream input,Dictionary<string,object> request) {
+        if(!request.ContainsKey("length")||!(request["length"] is int)||!request.ContainsKey("release"))throw new IOException();
+        int length=(int)request["length"];
+        if(length<4||length>100*1024*1024)throw new IOException();
+        string dir=Path.Combine(Path.GetTempPath(),"GDH-BrowserUpdate-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try{
+            File.WriteAllText(Path.Combine(dir,"release.json"),Json.Serialize(request["release"]),new UTF8Encoding(false));
+            using(var file=new FileStream(Path.Combine(dir,"package.zip"),FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                Send(new {type="ready"});
+                int received=0;
+                while(true){
+                    var chunk=ReadMessage(input,300000);
+                    string action=chunk.ContainsKey("action")?chunk["action"] as string:null;
+                    if(action=="finish"){if(received!=length)throw new IOException();break;}
+                    if(action!="chunk"||!chunk.ContainsKey("data"))throw new IOException();
+                    byte[] bytes=Convert.FromBase64String((string)chunk["data"]);
+                    if(bytes.Length<1||bytes.Length>192*1024||received+bytes.Length>length)throw new IOException();
+                    file.Write(bytes,0,bytes.Length);received+=bytes.Length;Send(new {type="ack"});
+                }
+            }
+            return dir;
+        }catch{Directory.Delete(dir,true);throw;}
+    }
     static Dictionary<string,object> Load(string path) {
         return Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path,Encoding.UTF8));
     }
@@ -59,6 +88,7 @@ public class GdhNativeHost {
         }
     }
     public static int Main(string[] args) {
+        string browserDir=null;
         try {
             var manifest=Load(Path.Combine(Root,"com.yoshidak.gdh_search_updater.json"));
             var origins=Json.ConvertToType<string[]>(manifest["allowed_origins"]);
@@ -71,12 +101,15 @@ public class GdhNativeHost {
             string environment=request.ContainsKey("environment")?request["environment"] as string:null;
             if(action=="switchEnvironment"){SwitchEnvironment(environment);return 0;}
             string version=request.ContainsKey("version")?request["version"] as string:null;
-            if(action!="update"||!(environment=="production"||environment=="development"||environment=="personal")||version==null||!Regex.IsMatch(version,@"\A[0-9]+\.[0-9]+\.[0-9]+\z")){Fail("INVALID_REQUEST");return 1;}
+            if((action!="update"&&action!="updateBrowser")||!(environment=="production"||environment=="development"||environment=="personal")||version==null||!Regex.IsMatch(version,@"\A[0-9]+\.[0-9]+\.[0-9]+\z")){Fail("INVALID_REQUEST");return 1;}
+            if((action=="updateBrowser")!=(environment!="personal")){Fail("INVALID_REQUEST");return 1;}
+            if(action=="updateBrowser")browserDir=ReceiveBrowserPackage(input,request);
             string script=Path.Combine(Root,"Update.ps1");
             if(!File.Exists(script)){Fail("HELPER_MISSING");return 1;}
             var start=new ProcessStartInfo();
             start.FileName=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe");
             start.Arguments="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+script+"\" -Silent -ExpectedVersion "+version+" -ExpectedEnvironment "+environment;
+            if(browserDir!=null)start.Arguments+=" -BrowserPackageDir \""+browserDir+"\"";
             start.UseShellExecute=false;start.CreateNoWindow=true;start.RedirectStandardOutput=true;start.RedirectStandardError=true;
             using(var process=Process.Start(start)){
                 process.OutputDataReceived+=(s,e)=>{};process.ErrorDataReceived+=(s,e)=>{};
@@ -95,6 +128,6 @@ public class GdhNativeHost {
                 if(process.ExitCode!=0||InstalledVersion()!=version){Fail("UPDATE_FAILED");return 1;}
             }
             Send(new {ok=true,version=version});return 0;
-        }catch(Exception error){Fail("HELPER_"+error.GetType().Name);return 1;}
+        }catch(Exception error){Fail("HELPER_"+error.GetType().Name);return 1;}finally{if(browserDir!=null)try{Directory.Delete(browserDir,true);}catch{}}
     }
 }
