@@ -1,0 +1,4 @@
+{
+  "role": 1, // 1: User / 2: Administrator / 3: Developer
+  "environment": "production" // production: 本番 / development: 開発 / personal: 個人開発
+}

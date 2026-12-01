@@ -1,6 +1,15 @@
 ﻿[CmdletBinding()]
-param([switch]$LibraryOnly,[switch]$Silent,[ValidatePattern('^\d+\.\d+\.\d+$')][string]$ExpectedVersion)
+param([switch]$LibraryOnly,[switch]$Silent,[ValidatePattern('^\d+\.\d+\.\d+$')][string]$ExpectedVersion,[ValidateSet('production','development','personal')][string]$ExpectedEnvironment)
 $ErrorActionPreference = 'Stop'
+function Read-GdhUpdateConfig([string]$Path) {
+    if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { throw 'Missing update config' }
+    if ((Get-Item -LiteralPath $Path).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Invalid update config' }
+    $raw = Get-Content -LiteralPath $Path -Raw -Encoding UTF8
+    $clean = [regex]::Replace($raw, '"(?:\\.|[^"\\])*"|//[^\r\n]*', [System.Text.RegularExpressions.MatchEvaluator]{ param($m) if ($m.Value.StartsWith('//')) { return '' }; return $m.Value })
+    $config = $clean | ConvertFrom-Json
+    if (@($config.PSObject.Properties.Name).Count -ne 2 -or !($config.role -is [int] -or $config.role -is [long]) -or $config.role -notin @(1,2,3) -or $config.environment -cnotin @('production','development','personal') -or ($config.role -eq 1 -and $config.environment -cne 'production') -or ($config.role -eq 2 -and $config.environment -ceq 'personal')) { throw 'Invalid update config' }
+    return $config
+}
 function Get-GdhUpdateChannel([string]$EnvironmentName) {
     switch -CaseSensitive ($EnvironmentName) {
         'production' { return @{ Name='production'; Endpoint='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json'; Prefix='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/' } }
@@ -48,10 +57,9 @@ try {
     if(!(Test-Path -LiteralPath $base)){New-Item -ItemType Directory -Path $base | Out-Null}
     if((Get-Item -LiteralPath $base).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Update folder must not be a link'}
     $updateLock=[IO.File]::Open((Join-Path $base 'update.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
-    $configPath = Join-Path $base 'Extension\gdh-config.json'
-    if (!(Test-Path -LiteralPath $configPath -PathType Leaf)) { throw 'Missing update config' }
-    if ((Get-Item -LiteralPath $configPath).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Invalid update config' }
-    $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $configPath = Join-Path $base 'Extension\gdh-config.jsonc'
+    $config = Read-GdhUpdateConfig $configPath
+    if ($ExpectedEnvironment -and $config.environment -cne $ExpectedEnvironment) { throw 'Update environment changed; check again' }
     $channel = Get-GdhUpdateChannel $config.environment
     $release = Invoke-RestMethod -Uri $channel.Endpoint -TimeoutSec 30 -Headers @{ Accept='application/json'; 'User-Agent'='GDH-Search-Updater' }
     if ($release -is [string]) { $release = $release | ConvertFrom-Json }

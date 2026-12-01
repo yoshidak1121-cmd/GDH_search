@@ -10,13 +10,30 @@
  const status=document.createElement('p');status.setAttribute('role','status');
  const retry=document.createElement('button');retry.type='button';
  const manual=document.createElement('a');manual.href=chrome.runtime.getURL('update.html');manual.target='_blank';manual.rel='noopener';
- panel.append(status,retry,manual);document.body.append(panel);
+ const selector=document.createElement('select');selector.className='gdh-environment-select';selector.hidden=true;
+ const switchStatus=document.createElement('span');switchStatus.setAttribute('role','status');
+ selector.addEventListener('change',async()=>{
+  const target=selector.value;selector.disabled=true;switchStatus.textContent='';
+  try{
+   const result=await chrome.runtime.sendMessage({type:'GDH_UPDATE_SWITCH_ENVIRONMENT',environment:target});
+   if(!result?.ok)throw Error('SWITCH_FAILED');
+   await check(true);
+  }catch{switchStatus.textContent=tr('環境変更に失敗しました。更新ヘルパーと設定ファイルを確認してください。','Unable to switch environment. Check the update helper and configuration.');}
+  finally{show();}
+ });
+ panel.append(status,retry,manual,selector,switchStatus);document.body.append(panel);
  let state='checking',detail='';
  function show(){
   const labels={checking:tr('最新版を確認中…','Checking for updates…'),current:tr('最新版です。','Up to date.'),available:tr('最新版があります。','Update available.'),failed:tr('更新確認に失敗しました。','Update check failed.')};
   status.textContent=(config?.environment==='personal'?tr('個人開発 · ','Personal · '):config?.environment==='development'?tr('開発環境 · ','Development · '):'')+'v'+current+' · '+labels[state]+(detail?' ('+detail+')':'');
   retry.textContent=tr('再確認','Check again');retry.disabled=busy;
   manual.textContent=tr('更新・設定','Updates and setup');
+  selector.hidden=!(config?.role>=2);selector.disabled=busy;
+  if(!selector.hidden){
+   selector.setAttribute('aria-label',tr('利用環境','Update environment'));
+   selector.replaceChildren(...gdhAllowedEnvironments(config.role).map(value=>{const option=document.createElement('option');option.value=value;option.textContent=value==='personal'?tr('個人開発','Personal'):value==='development'?tr('開発環境','Development'):tr('本番環境','Production');return option;}));
+   selector.value=config.environment;
+  }
  }
  retry.addEventListener('click',()=>check(true));
  function draw(){
@@ -30,7 +47,7 @@
    try{
     let tab=await chrome.tabs.getCurrent();if(!tab)[tab]=await chrome.tabs.query({active:true,currentWindow:true});
     if(location.pathname==='/viewer.html'){const source=await chrome.runtime.sendMessage({type:'GDH_VIEWER_CONTEXT'});tab=source?.ok?{id:source.sourceTabId}:null;}
-    const result=await chrome.runtime.sendMessage({type:'GDH_UPDATE_START',confirmed:true,version:latest,language:document.documentElement.lang==='en'?'en':'ja',tabId:tab?.id});
+    const result=await chrome.runtime.sendMessage({type:'GDH_UPDATE_START',confirmed:true,version:latest,environment:config.environment,language:document.documentElement.lang==='en'?'en':'ja',tabId:tab?.id});
     if(!result?.ok){text.textContent=tr('取得・点検中は更新できません。完了後にお試しください。','Finish the current retrieval before updating.');yes.disabled=false;}
    }catch{text.textContent=tr('更新案内を開き直してください。','Reopen the update guide.');yes.disabled=false;}
   });
@@ -39,7 +56,7 @@
  }
  async function check(force=false){
   if(busy)return;busy=true;state='checking';detail='';show();
-  try{await load(force);}catch(error){latest=null;banner?.remove();banner=null;state='failed';detail=error.name==='AbortError'?'TIMEOUT':/^HTTP \d{3}$/.test(error.message)?error.message:error.name==='SyntaxError'||['INVALID_RESPONSE','INVALID_CONFIG'].includes(error.message)?'INVALID_RESPONSE':'NETWORK';}
+  try{await load(force);}catch(error){config=null;latest=null;banner?.remove();banner=null;state='failed';detail=error.name==='AbortError'?'TIMEOUT':/^HTTP \d{3}$/.test(error.message)?error.message:error.name==='SyntaxError'||['INVALID_RESPONSE','INVALID_CONFIG'].includes(error.message)?'INVALID_RESPONSE':'NETWORK';}
   finally{busy=false;show();}
  }
  function received(){state=compare(latest,current)>0?'available':'current';draw();}

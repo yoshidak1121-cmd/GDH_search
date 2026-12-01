@@ -28,6 +28,36 @@ public class GdhNativeHost {
         if((string)manifest["name"]!="GDH \u6a5f\u68b0\u60c5\u5831 \u62e1\u5f35\u691c\u7d22")throw new IOException();
         return (string)manifest["version"];
     }
+    static string ConfigPath() {
+        string path=Path.Combine(Root,"Extension","gdh-config.jsonc");
+        if((File.GetAttributes(Path.GetDirectoryName(path))&FileAttributes.ReparsePoint)!=0||(File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new IOException();
+        return path;
+    }
+    static bool Allowed(int role,string environment) {
+        return (role>=1&&role<=3&&environment=="production")||(role>=2&&role<=3&&environment=="development")||(role==3&&environment=="personal");
+    }
+    static Dictionary<string,object> ParseConfig(string text) {
+        string clean=Regex.Replace(text,@"([\""](?:\\.|[^\""\\])*[\""])|//[^\r\n]*",m=>m.Groups[1].Success?m.Value:"");
+        var config=Json.Deserialize<Dictionary<string,object>>(clean);
+        if(config==null||config.Count!=2||!config.ContainsKey("role")||!config.ContainsKey("environment")||!(config["role"] is int)||!Allowed((int)config["role"],config["environment"] as string))throw new IOException();
+        return config;
+    }
+    static void SwitchEnvironment(string environment) {
+        using(var updateLock=new FileStream(Path.Combine(Root,"update.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+            string path=ConfigPath(),text=File.ReadAllText(path,Encoding.UTF8);
+            var config=ParseConfig(text);
+            int role=(int)config["role"];
+            if(role<2||!Allowed(role,environment)){Fail("ENVIRONMENT_DENIED");return;}
+            // Replace only the real JSON property, preserving comments and other formatting.
+            var pattern=new Regex(@"(""environment""\s*:\s*"")(production|development|personal)("")|//[^\r\n]*");
+            int count=0;
+            string next=pattern.Replace(text,m=>{if(!m.Groups[1].Success)return m.Value;count++;return m.Groups[1].Value+environment+m.Groups[3].Value;});
+            if(count!=1||!Allowed(role,(string)ParseConfig(next)["environment"]))throw new IOException();
+            string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try{File.WriteAllText(temp,next,new UTF8Encoding(false));File.Replace(temp,path,null);}finally{if(File.Exists(temp))File.Delete(temp);}
+            Send(new {ok=true,environment=environment});
+        }
+    }
     public static int Main(string[] args) {
         try {
             var manifest=Load(Path.Combine(Root,"com.yoshidak.gdh_search_updater.json"));
@@ -38,13 +68,15 @@ public class GdhNativeHost {
             var request=Json.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(Read(input,size)));
             string action=request.ContainsKey("action")?request["action"] as string:null;
             if(action=="ping"){Send(new {ok=true,version=InstalledVersion()});return 0;}
+            string environment=request.ContainsKey("environment")?request["environment"] as string:null;
+            if(action=="switchEnvironment"){SwitchEnvironment(environment);return 0;}
             string version=request.ContainsKey("version")?request["version"] as string:null;
-            if(action!="update"||version==null||!Regex.IsMatch(version,@"\A[0-9]+\.[0-9]+\.[0-9]+\z")){Fail("INVALID_REQUEST");return 1;}
+            if(action!="update"||!(environment=="production"||environment=="development"||environment=="personal")||version==null||!Regex.IsMatch(version,@"\A[0-9]+\.[0-9]+\.[0-9]+\z")){Fail("INVALID_REQUEST");return 1;}
             string script=Path.Combine(Root,"Update.ps1");
             if(!File.Exists(script)){Fail("HELPER_MISSING");return 1;}
             var start=new ProcessStartInfo();
             start.FileName=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe");
-            start.Arguments="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+script+"\" -Silent -ExpectedVersion "+version;
+            start.Arguments="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+script+"\" -Silent -ExpectedVersion "+version+" -ExpectedEnvironment "+environment;
             start.UseShellExecute=false;start.CreateNoWindow=true;start.RedirectStandardOutput=true;start.RedirectStandardError=true;
             using(var process=Process.Start(start)){
                 process.OutputDataReceived+=(s,e)=>{};process.ErrorDataReceived+=(s,e)=>{};

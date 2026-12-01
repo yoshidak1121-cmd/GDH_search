@@ -27,7 +27,7 @@ with zipfile.ZipFile(package, 'w', zipfile.ZIP_DEFLATED) as archive:
 with zipfile.ZipFile(package) as archive:
     assert archive.testzip() is None
     assert all(not name.endswith('.csv') and '/reference/' not in name for name in archive.namelist())
-    assert json.loads(archive.read('GDH_Search_Setup/GDH_Search_Extension/gdh-config.json')) == {'environment':'production'}
+    assert json.loads(re.sub(r'//[^\r\n]*', '', archive.read('GDH_Search_Setup/GDH_Search_Extension/gdh-config.jsonc').decode('utf-8'))) == {'role':1,'environment':'production'}
 sha256 = hashlib.sha256(package.read_bytes()).hexdigest()
 channels = {
     'gdh-release.json': 'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/',
