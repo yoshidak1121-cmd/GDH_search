@@ -1,10 +1,11 @@
 /* Extension-only validation controls. Opening this panel never enables or runs retrieval. */
-(function(){
+(async function(){
  'use strict';
+ if(!await gdhOpenDeveloperPage())return;
  const $=id=>document.getElementById(id);
  const panel=$('validationPanel'),toggle=$('validationEnabled'),run=$('validationRun'),scenario=$('validationScenario'),result=$('validationResult');
  let busy=false,ready=false,latestReport=null,batchJobId=null,lastBatch=null,batchGeneration=0;
- const errors={MODE_OFF:'検証モードはOFFです。ONにしてから実行してください。',PRODUCTION_DISABLED:'モック側から本番通信はできません。',WRONG_PAGE:'対象のGDHタブを開き直してください。',WRONG_TABLE:'選んだタブでZALSの契約情報テーブルを開いてください。',PAGE_NOT_READY:'契約情報テーブルを単独のタブで開いてから再度お試しください。',RPC_UNCONFIRMED:'画面の通信形式が確認済みの形式と異なります。通信せず停止しました。',NETWORK_ERROR:'GDHとの通信に失敗しました。',CONFIRM_REQUIRED:'本番読み取りの確認が必要です。',ABORTED:'読み取りを中止しました。',AUTH_REQUIRED:'認証エラーを安全に検出しました。',HTTP_ERROR:'通信エラーを安全に検出しました。',INVALID_JSON:'不正なJSONを安全に拒否しました。',INVALID_RESPONSE:'不正な応答を安全に拒否しました。',TIMEOUT:'タイムアウトを安全に検出しました。',BUSY:'検証中です。完了までお待ちください。'};
+ const errors={MODE_OFF:'検証モードはOFFです。ONにしてから実行してください。',PRODUCTION_DISABLED:'モック側から開発環境への通信はできません。',WRONG_PAGE:'対象のGDHタブを開き直してください。',WRONG_TABLE:'選んだタブでZALSの契約情報テーブルを開いてください。',PAGE_NOT_READY:'契約情報テーブルを単独のタブで開いてから再度お試しください。',RPC_UNCONFIRMED:'画面の通信形式が確認済みの形式と異なります。通信せず停止しました。',NETWORK_ERROR:'GDHとの通信に失敗しました。',CONFIRM_REQUIRED:'開発環境読み取りの確認が必要です。',ABORTED:'読み取りを中止しました。',AUTH_REQUIRED:'認証エラーを安全に検出しました。',HTTP_ERROR:'通信エラーを安全に検出しました。',INVALID_JSON:'不正なJSONを安全に拒否しました。',INVALID_RESPONSE:'不正な応答を安全に拒否しました。',TIMEOUT:'タイムアウトを安全に検出しました。',BUSY:'検証中です。完了までお待ちください。'};
  function bounded(promise,ms=5000){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('CHANNEL_TIMEOUT')),ms);})]).finally(()=>clearTimeout(timer));}
  const ask=(message,ms)=>bounded(chrome.runtime.sendMessage(message),ms);
  function show(text,state=''){result.textContent=text;result.dataset.state=state;}
@@ -19,7 +20,7 @@
   }
   $('unavailableCsv').replaceChildren();for(const field of review.unavailableCsv){const li=document.createElement('li');li.textContent=field;$('unavailableCsv').append(li);}
   $('keyRows').replaceChildren();$('keyReviewTable').hidden=!keyChecks;
-  $('keyReviewStatus').textContent=keyChecks?'本番で取得したページ内だけの集計です。空データは各件数0です。':'本番読み取り後に件数だけ表示します。ID・シリアル番号の実値は表示しません。';
+  $('keyReviewStatus').textContent=keyChecks?'開発環境で取得したページ内だけの集計です。空データは各件数0です。':'開発環境読み取り後に件数だけ表示します。ID・シリアル番号の実値は表示しません。';
   for(const row of keyChecks||[]){const tr=document.createElement('tr');for(const value of [row.field,row.blankCount,row.distinctCount,row.duplicateValues,row.duplicateRows,row.nonStringCount]){const td=document.createElement('td');td.textContent=String(value);tr.append(td);}$('keyRows').append(tr);}
  }
  function setReport(response=null){
@@ -71,7 +72,7 @@
    $('liveTab').replaceChildren(new Option('契約情報を開いているタブを選択',''));
    for(const tab of response.tabs)$('liveTab').append(new Option(tab.label+'・タブ '+tab.id,String(tab.id)));
    if(response.tabs.length===1)$('liveTab').value=String(response.tabs[0].id);
-   show(response.tabs.length?'GDHタブを選んで「本番100件を読み取り」を押してください。':'GDHタブが見つかりません。同じブラウザで契約情報を開いてください。');
+   show(response.tabs.length?'GDHタブを選んで「開発100件を読み取り」を押してください。':'GDHタブが見つかりません。同じブラウザで契約情報を開いてください。');
   }catch{show('GDHタブの一覧を取得できませんでした。','error');}
   finally{busy=false;controls();}
  });
@@ -81,11 +82,11 @@
   busy=true;controls();renderSchema();setReport();$('validationFields').hidden=true;$('validationFieldList').replaceChildren();show('GDHから最大100件を読み取り中です…');
   try{
    const response=await ask({type:'GDH_GETDATA_READ',tabId:Number($('liveTab').value),confirmed:true},22000);
-   if(!response?.ok){show(errors[response?.code]||'本番読み取りに失敗しました。GDH画面を確認してください。','error');return;}
+   if(!response?.ok){show(errors[response?.code]||'開発環境読み取りに失敗しました。GDH画面を確認してください。','error');return;}
    const {summary}=response;
    renderSchema(summary.fields,response.keyChecks);
    setReport(response);
-   show(`本番読み取り${summary.valid?'成功':'：項目を確認してください'}：${summary.count}件・${summary.fields.length}項目\n検索データは変更していません。`,summary.valid?'success':'error');
+   show(`開発環境読み取り${summary.valid?'成功':'：項目を確認してください'}：${summary.count}件・${summary.fields.length}項目\n検索データは変更していません。`,summary.valid?'success':'error');
    for(const field of summary.fields){const li=document.createElement('li');li.textContent=field;$('validationFieldList').append(li);}
    $('validationFields').hidden=!summary.fields.length;
   }catch{show('接続が切れました。自動再送は行いません。GDHの状態を確認してください。','error');}
