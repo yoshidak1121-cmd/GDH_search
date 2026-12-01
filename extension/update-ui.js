@@ -31,7 +31,7 @@
   try{
    const result=await chrome.runtime.sendMessage({type:'GDH_UPDATE_SWITCH_ENVIRONMENT',password:secret});
    if(!result?.ok){message.textContent=tr('切替コードを確認してください。','Check the mode code.');return;}
-   dialog.close();await check(true);
+   dialog.close();latest=null;draw();await check(true);
   }catch{message.textContent=tr('環境変更に失敗しました。','Unable to switch environment.');}
   finally{confirm.disabled=false;}
  });

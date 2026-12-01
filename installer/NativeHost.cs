@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
@@ -86,7 +85,7 @@ public class GdhNativeHost {
             if(password=="AdminDev")dev=!dev;else git=!git;
             environment=git?"personal":dev?"development":"production";
             int role=git?3:dev?2:1;
-            string next="{\r\n  \"role\": "+role+", // 1: User / 2: Administrator / 3: Developer\r\n  \"environment\": \""+environment+"\", // production / development / personal\r\n  \"developmentMode\": "+(dev?"true":"false")+" // GDH development mode\r\n}\r\n";
+            string next="{\r\n  \"role\": "+role+", // 1: \u4e00\u822c\u30e6\u30fc\u30b6\u30fc / 2: \u7ba1\u7406\u8005 / 3: \u958b\u767a\u8005\r\n  \"environment\": \""+environment+"\", // production / development / personal\r\n  \"developmentMode\": "+(dev?"true":"false")+" // GDH development mode\r\n}\r\n";
             ParseConfig(next);
             string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try{File.WriteAllText(temp,next,new UTF8Encoding(false));File.Replace(temp,path,null);}finally{if(File.Exists(temp))File.Delete(temp);}

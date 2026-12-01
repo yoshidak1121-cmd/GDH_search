@@ -1,14 +1,24 @@
-# 3環境の更新（v1.21.4予定）
-共通ZIP: GDH_Search_Setup_v<version>.zip。初回は production。Extension/gdh-config.jsonc の role と environment で更新先を選択し、コメントを含めて更新時に保持する。
+# GDH拡張ツールの更新（v1.21.6）
 
-| 環境 | 配布元 | GitHub Releaseのメタデータ |
-| --- | --- | --- |
-| production | https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/ | gdh-release.json |
-| development | https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/ | gdh-release-development.json |
-| personal | GitHub | gdh-release-personal.json |
+共通ZIPと環境別のリリースJSONを使用する。社内WebにはZIPを先に配置し、各環境のJSONを gdh-release.json の名前で最後に配置する。
 
-社内Webには共通ZIPを先に置き、各環境のJSONを gdh-release.json の名前で最後に置く。個人用JSONはGitHub上に保持。旧版は一度だけ手動導入。本番は環境名を非表示。role=1 は一般（本番のみ）、2 は管理者（本番・開発）、3 は開発者（全環境）。管理者・開発者は %LOCALAPPDATA%\GDH_Search\Extension\gdh-config.jsonc の role を手動で変更し、拡張ツールを開き直す。以降は画面で環境を変更できる。ログインIDには依存しない。これは運用上の区分でありアクセス制御ではない。環境を変更しても旧版への自動ダウングレードは行わない。任意URLは認めない。社内接続は未検証。実機のGDHログイン情報を使わない合成試験を行う。
+| 配布元 | GitHub Releaseのメタデータ |
+| --- | --- |
+| 社内本番 https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/ | gdh-release.json |
+| 社内開発 https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/ | gdh-release-development.json |
+| GitHub | gdh-release-personal.json |
 
-## v1.21.6 認証付き社内更新と開発者用ボタン
-社内更新はブラウザのセッションを利用してJSONとZIPを取得し、ローカルヘルパーにファイルだけを転送する。Cookie・GDHのIDやパスワードはヘルパーに渡さない。個人用GitHub更新は従来方式。社内の旧版は今回のみ手動導入が必要な場合がある。
-開発者・管理者は初回のみ管理者から受領した tools/Set-GdhAccess.ps1 を実行してローカルパスワードを設定する。role=2/3の設定はスクリプトが行う。以後は開発者用ボタンでパスワードと更新先を選ぶ。一般配布ZIPにこの設定スクリプトは含めない。検証用パスワードは各PCにソルト付きハッシュとして保存し、公開GitHubに秘密情報を含めない。ローカル運用上の区分であってGDHサーバーのアクセス制御ではない。既存の選択環境を保持し、切替時にパスワードを要求する。
+## 開発者用ボタン
+
+初期状態は本番・社内本番更新。設定ファイルを手で編集する必要はない。次のコードは公開ソースに記載する運用上の切替コードであり、認証情報ではない。
+
+- AdminDev: 開発環境モードをON/OFF。開発・本番の該当GDHホームを新しいタブで開く。既存の画面や読み込み済みデータは自動変更しない。
+- AdminGit: GitHub更新モードをON/OFF。GDHの開発環境モードは変更しない。
+- 両方ON: 開発環境モード + GitHubモード。更新はGitHub。
+- 同じコードを再入力すると該当モードだけ解除される。
+
+ローカル設定は自動保存し更新後に保持する。サーバーへのアクセスはGDHの正規ログイン・アクセス権に従う。自動ダウングレードなし。
+
+## 認証付き更新
+
+社内JSONとZIPはブラウザの既存ログインセッションを利用して取得する。WindowsヘルパーにはZIPとリリース情報のみを転送し、Cookie、ID、GDH認証パスワードは渡さない。配布元URL・SHA256・ZIP構成・バージョンを検証してからインストールする。ログイン切れ・取得失敗では既存版を保持する。旧版の社内更新は今回のみ手動導入が必要な場合がある。社内実機での取得は未検証。
