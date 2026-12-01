@@ -89,8 +89,8 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   }
   if(message.type==='GDH_UPDATE_SWITCH_ENVIRONMENT'){
    if(gdhUpdatePort||['preparing','installing','reloading'].includes(gdhUpdateState.phase)||typeof liveBusy!=='undefined'&&liveBusy)return {ok:false,code:'BUSY'};
-   if(!['production','development','personal'].includes(message.environment))return {ok:false,code:'INVALID_REQUEST'};
-   try{return await gdhNativeRequest({action:'switchEnvironment',environment:message.environment});}catch{return {ok:false,code:'HELPER_REQUIRED'};}
+   if(!['production','development','personal'].includes(message.environment)||typeof message.password!=='string'||!message.password.length||message.password.length>256)return {ok:false,code:'INVALID_REQUEST'};
+   try{return await gdhNativeRequest({action:'switchEnvironment',environment:message.environment,password:message.password});}catch{return {ok:false,code:'HELPER_REQUIRED'};}
   }
   if(message.type==='GDH_UPDATE_PING'){
    if(gdhUpdatePort)return {ok:false,code:'BUSY'};
