@@ -1,13 +1,22 @@
 ﻿[CmdletBinding()]
 param([switch]$LibraryOnly,[switch]$Silent,[ValidatePattern('^\d+\.\d+\.\d+$')][string]$ExpectedVersion)
 $ErrorActionPreference = 'Stop'
-function Get-GdhReleasePlan($Release) {
+function Get-GdhUpdateChannel([string]$EnvironmentName) {
+    switch -CaseSensitive ($EnvironmentName) {
+        'production' { return @{ Name='production'; Endpoint='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json'; Prefix='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/' } }
+        'development' { return @{ Name='development'; Endpoint='https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json'; Prefix='https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/' } }
+        'personal' { return @{ Name='personal'; Endpoint='https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release-personal.json'; Prefix='https://github.com/yoshidak1121-cmd/GDH_search/releases/download/' } }
+        default { throw 'Invalid update environment' }
+    }
+}
+function Get-GdhReleasePlan($Release, $Channel = (Get-GdhUpdateChannel 'production')) {
     if ($Release.draft -ne $false -or $Release.prerelease -ne $false -or $Release.tag_name -notmatch '^v(\d+\.\d+\.\d+)$') { throw 'Invalid release' }
     $version = $Release.tag_name.Substring(1)
     $tag = $Release.tag_name
     $package = "GDH_Search_Setup_v$version.zip"
     
-    $prefix = 'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/'
+    $prefix = $Channel.Prefix
+    if ($Channel.Name -eq 'personal') { $prefix += "$tag/" }
     $assets = @($Release.assets | Where-Object { $_.name -eq $package })
     if (@($Release.assets).Count -ne 1 -or $assets.Count -ne 1 -or $assets[0].browser_download_url -cne ($prefix + $package) -or $assets[0].sha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid release assets' }
     return @{ Version=$version; Package=$package; Url=$assets[0].browser_download_url; Sha256=$assets[0].sha256 }
@@ -39,9 +48,14 @@ try {
     if(!(Test-Path -LiteralPath $base)){New-Item -ItemType Directory -Path $base | Out-Null}
     if((Get-Item -LiteralPath $base).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Update folder must not be a link'}
     $updateLock=[IO.File]::Open((Join-Path $base 'update.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
-    $release = Invoke-RestMethod -Uri 'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json' -TimeoutSec 30 -Headers @{ Accept='application/json'; 'User-Agent'='GDH-Search-Updater' }
+    $configPath = Join-Path $base 'Extension\gdh-config.json'
+    if (!(Test-Path -LiteralPath $configPath -PathType Leaf)) { throw 'Missing update config' }
+    if ((Get-Item -LiteralPath $configPath).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Invalid update config' }
+    $config = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $channel = Get-GdhUpdateChannel $config.environment
+    $release = Invoke-RestMethod -Uri $channel.Endpoint -TimeoutSec 30 -Headers @{ Accept='application/json'; 'User-Agent'='GDH-Search-Updater' }
     if ($release -is [string]) { $release = $release | ConvertFrom-Json }
-    $plan = Get-GdhReleasePlan $release
+    $plan = Get-GdhReleasePlan $release $channel
     if($ExpectedVersion -and $plan.Version -ne $ExpectedVersion){throw 'Release changed; check again'}
     $base = Join-Path $env:LOCALAPPDATA 'GDH_Search'
     $current = Join-Path $base 'Extension\manifest.json'

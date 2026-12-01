@@ -17,7 +17,8 @@
  }
 
  const manual=$('manualSetupDownload');
- manual.addEventListener('click',async event=>{event.preventDefault();try{const r=await fetch('https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json',{credentials:'omit',cache:'no-store',redirect:'error'});if(!r.ok)throw Error('HTTP');const j=await r.json();const name='GDH_Search_Setup_'+j.tag_name+'.zip';const a=j.assets?.[0];if(j.draft!==false||j.prerelease!==false||!/^v\d+\.\d+\.\d+$/.test(j.tag_name)||j.assets.length!==1||a.name!==name||a.browser_download_url!=='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/'+name||!(/^[a-fA-F0-9]{64}$/.test(a.sha256)))throw Error('metadata');location.href=a.browser_download_url;}catch{$('helperStatus').textContent=tr('社内Webから更新ファイルを取得できません。','Cannot obtain the internal update package.');}});
+ manual.addEventListener('click',async event=>{event.preventDefault();try{const config=await gdhLoadUpdateConfig();const r=await fetch(config.endpoint,{credentials:'omit',cache:'no-store',redirect:config.environment==='personal'?'follow':'error'});if(!r.ok)throw Error('HTTP');const release=gdhValidateUpdateRelease(await r.json(),config);location.href=release.url;}catch{$('helperStatus').textContent=tr('更新ファイルを取得できません。','Cannot obtain the update package.');}});
+
  $('browserHelp').href=edge?'https://support.microsoft.com/ja-jp/edge/add-turn-off-or-remove-extensions-in-microsoft-edge':'https://support.google.com/chrome_webstore/answer/2664769?hl=ja';
  $('registrationStep').textContent=english?(browser+': keep Developer mode enabled and reload this extension. For a first installation, choose Load unpacked.'):edge?'Edgeの「開発者モード」をオンにし、本ツールの ↻ を押します。初回は「展開して読み込み」です。':'Chromeの「デベロッパーモード」をオンにし、本ツールの ↻ を押します。初回は「パッケージ化されていない拡張機能を読み込む」です。';
  $('openManager').addEventListener('click',()=>chrome.runtime.sendMessage({type:'GDH_UPDATE_MANAGER',browser}));
