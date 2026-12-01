@@ -1,0 +1,27 @@
+'use strict';
+const GDH_UPDATE_CHANNELS=Object.freeze({
+ production:Object.freeze({label:'',endpoint:'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json',prefix:'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/',cacheKey:'gdhInternalReleaseInfo'}),
+ development:Object.freeze({label:'開発環境',endpoint:'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json',prefix:'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/',cacheKey:'gdhDevelopmentReleaseInfo'}),
+ personal:Object.freeze({label:'個人開発',endpoint:'https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release-personal.json',prefix:'https://github.com/yoshidak1121-cmd/GDH_search/releases/download/',cacheKey:'gdhPersonalReleaseInfo'})
+});
+function gdhParseConfig(text){
+ const value=JSON.parse(text.replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*/g, token=>token.startsWith('//')?'':token));
+ if(!value||Object.keys(value).sort().join(',')!=='environment,role'||!Number.isInteger(value.role)||![1,2,3].includes(value.role)||!gdhAllowedEnvironments(value.role).includes(value.environment))throw Error('INVALID_CONFIG');
+ return value;
+}
+function gdhAllowedEnvironments(role){return role===3?['production','development','personal']:role===2?['production','development']:role===1?['production']:[];}
+async function gdhLoadUpdateConfig(){
+ const response=await fetch(chrome.runtime.getURL('gdh-config.jsonc'),{cache:'no-store'});
+ if(!response.ok)throw Error('INVALID_CONFIG');
+ const config=gdhParseConfig(await response.text()),environment=config.environment;
+ if(!Object.prototype.hasOwnProperty.call(GDH_UPDATE_CHANNELS,environment))throw Error('INVALID_CONFIG');
+ return {role:config.role,environment,...GDH_UPDATE_CHANNELS[environment]};
+}
+function gdhValidateUpdateRelease(release,config){
+ if(release?.draft!==false||release.prerelease!==false||!/^v\d+\.\d+\.\d+$/.test(release.tag_name||''))throw Error('INVALID_RESPONSE');
+ const name='GDH_Search_Setup_'+release.tag_name+'.zip';
+ const prefix=config.environment==='personal'?config.prefix+release.tag_name+'/':config.prefix;
+ const a=release.assets?.[0];
+ if(!Array.isArray(release.assets)||release.assets.length!==1||a?.name!==name||a.browser_download_url!==prefix+name||!(/^[a-fA-F0-9]{64}$/.test(a.sha256||'')))throw Error('INVALID_RESPONSE');
+ return {version:release.tag_name.slice(1),url:a.browser_download_url};
+}

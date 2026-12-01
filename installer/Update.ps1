@@ -1,17 +1,34 @@
 ﻿[CmdletBinding()]
-param([switch]$LibraryOnly,[switch]$Silent,[ValidatePattern('^\d+\.\d+\.\d+$')][string]$ExpectedVersion)
+param([switch]$LibraryOnly,[switch]$Silent,[ValidatePattern('^\d+\.\d+\.\d+$')][string]$ExpectedVersion,[ValidateSet('production','development','personal')][string]$ExpectedEnvironment)
 $ErrorActionPreference = 'Stop'
-function Get-GdhReleasePlan($Release) {
-    if ($Release.draft -or $Release.prerelease -or $Release.tag_name -notmatch '^v(\d+\.\d+\.\d+)$') { throw 'Invalid release' }
+function Read-GdhUpdateConfig([string]$Path) {
+    if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { throw 'Missing update config' }
+    if ((Get-Item -LiteralPath $Path).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Invalid update config' }
+    $raw = Get-Content -LiteralPath $Path -Raw -Encoding UTF8
+    $clean = [regex]::Replace($raw, '"(?:\\.|[^"\\])*"|//[^\r\n]*', [System.Text.RegularExpressions.MatchEvaluator]{ param($m) if ($m.Value.StartsWith('//')) { return '' }; return $m.Value })
+    $config = $clean | ConvertFrom-Json
+    if (@($config.PSObject.Properties.Name).Count -ne 2 -or !($config.role -is [int] -or $config.role -is [long]) -or $config.role -notin @(1,2,3) -or $config.environment -cnotin @('production','development','personal') -or ($config.role -eq 1 -and $config.environment -cne 'production') -or ($config.role -eq 2 -and $config.environment -ceq 'personal')) { throw 'Invalid update config' }
+    return $config
+}
+function Get-GdhUpdateChannel([string]$EnvironmentName) {
+    switch -CaseSensitive ($EnvironmentName) {
+        'production' { return @{ Name='production'; Endpoint='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json'; Prefix='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/' } }
+        'development' { return @{ Name='development'; Endpoint='https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json'; Prefix='https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/' } }
+        'personal' { return @{ Name='personal'; Endpoint='https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release-personal.json'; Prefix='https://github.com/yoshidak1121-cmd/GDH_search/releases/download/' } }
+        default { throw 'Invalid update environment' }
+    }
+}
+function Get-GdhReleasePlan($Release, $Channel = (Get-GdhUpdateChannel 'production')) {
+    if ($Release.draft -ne $false -or $Release.prerelease -ne $false -or $Release.tag_name -notmatch '^v(\d+\.\d+\.\d+)$') { throw 'Invalid release' }
     $version = $Release.tag_name.Substring(1)
     $tag = $Release.tag_name
     $package = "GDH_Search_Setup_v$version.zip"
-    $hashes = "SHA256SUMS_v$version.txt"
-    $prefix = "https://github.com/yoshidak1121-cmd/GDH_search/releases/download/$tag/"
+    
+    $prefix = $Channel.Prefix
+    if ($Channel.Name -eq 'personal') { $prefix += "$tag/" }
     $assets = @($Release.assets | Where-Object { $_.name -eq $package })
-    $checksums = @($Release.assets | Where-Object { $_.name -eq $hashes })
-    if ($assets.Count -ne 1 -or $checksums.Count -ne 1 -or $assets[0].browser_download_url -cne ($prefix + $package) -or $checksums[0].browser_download_url -cne ($prefix + $hashes)) { throw 'Invalid release assets' }
-    return @{ Version=$version; Package=$package; Url=$assets[0].browser_download_url; HashUrl=$checksums[0].browser_download_url }
+    if (@($Release.assets).Count -ne 1 -or $assets.Count -ne 1 -or $assets[0].browser_download_url -cne ($prefix + $package) -or $assets[0].sha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid release assets' }
+    return @{ Version=$version; Package=$package; Url=$assets[0].browser_download_url; Sha256=$assets[0].sha256 }
 }
 function Test-GdhPackage([string]$PackagePath, [string]$ChecksumText, [string]$Name) {
     $entries = @($ChecksumText -split '\r?\n' | Where-Object { $_ -match ('^([a-fA-F0-9]{64})  ' + [regex]::Escape($Name) + '$') })
@@ -40,9 +57,13 @@ try {
     if(!(Test-Path -LiteralPath $base)){New-Item -ItemType Directory -Path $base | Out-Null}
     if((Get-Item -LiteralPath $base).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Update folder must not be a link'}
     $updateLock=[IO.File]::Open((Join-Path $base 'update.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
-    $release = Invoke-RestMethod -Uri 'https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release.json' -TimeoutSec 30 -Headers @{ Accept='application/json'; 'User-Agent'='GDH-Search-Updater' }
+    $configPath = Join-Path $base 'Extension\gdh-config.jsonc'
+    $config = Read-GdhUpdateConfig $configPath
+    if ($ExpectedEnvironment -and $config.environment -cne $ExpectedEnvironment) { throw 'Update environment changed; check again' }
+    $channel = Get-GdhUpdateChannel $config.environment
+    $release = Invoke-RestMethod -Uri $channel.Endpoint -TimeoutSec 30 -Headers @{ Accept='application/json'; 'User-Agent'='GDH-Search-Updater' }
     if ($release -is [string]) { $release = $release | ConvertFrom-Json }
-    $plan = Get-GdhReleasePlan $release
+    $plan = Get-GdhReleasePlan $release $channel
     if($ExpectedVersion -and $plan.Version -ne $ExpectedVersion){throw 'Release changed; check again'}
     $base = Join-Path $env:LOCALAPPDATA 'GDH_Search'
     $current = Join-Path $base 'Extension\manifest.json'
@@ -53,10 +74,8 @@ try {
     $work = Join-Path ([IO.Path]::GetTempPath()) ('GDH-Update-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
     $packagePath = Join-Path $work $plan.Package
-    $hashPath = Join-Path $work 'SHA256SUMS.txt'
     Invoke-WebRequest -UseBasicParsing -TimeoutSec 90 -Uri $plan.Url -OutFile $packagePath
-    Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Uri $plan.HashUrl -OutFile $hashPath
-    Test-GdhPackage -PackagePath $packagePath -ChecksumText (Get-Content -LiteralPath $hashPath -Raw) -Name $plan.Package
+    Test-GdhPackage -PackagePath $packagePath -ChecksumText ($plan.Sha256 + '  ' + $plan.Package) -Name $plan.Package
     $expanded = Join-Path $work 'Expanded'
     Expand-Archive -LiteralPath $packagePath -DestinationPath $expanded
     $setupRoot = Join-Path $expanded 'GDH_Search_Setup'

@@ -34,7 +34,7 @@ async function gdhApplyPendingUpdateOnce(){
  await chrome.storage.local.remove('gdhUpdatePending');
  const current=chrome.runtime.getManifest().version;
  if(current!==pending.version||Date.now()-pending.createdAt>300000){gdhUpdateState={phase:'failed',code:'APPLY_FAILED'};return;}
- const tabs=await chrome.tabs.query({url:'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/*'});let reloaded=0;
+ const tabs=await chrome.tabs.query({url:['https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/*','https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/*']});let reloaded=0;
  for(const target of pending.targets||[]){
   if(!tabs.some(tab=>tab.id===target.tabId))continue;
   try{
@@ -49,24 +49,29 @@ async function gdhApplyPendingUpdateOnce(){
  }catch{}
 }
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
- if(!gdhUpdateClient(sender)||!['GDH_UPDATE_START','GDH_UPDATE_STATUS','GDH_UPDATE_PING','GDH_UPDATE_MANAGER'].includes(message?.type))return;
+ if(!gdhUpdateClient(sender)||!['GDH_UPDATE_START','GDH_UPDATE_STATUS','GDH_UPDATE_PING','GDH_UPDATE_MANAGER','GDH_UPDATE_SWITCH_ENVIRONMENT'].includes(message?.type))return;
  (async()=>{
   if(message.type==='GDH_UPDATE_STATUS')return {...gdhUpdateState,currentVersion:chrome.runtime.getManifest().version};
   if(message.type==='GDH_UPDATE_MANAGER'){
    if(!['Edge','Chrome'].includes(message.browser))return {ok:false};
    await chrome.tabs.create({url:message.browser==='Edge'?'edge://extensions/':'chrome://extensions/'});return {ok:true};
   }
+  if(message.type==='GDH_UPDATE_SWITCH_ENVIRONMENT'){
+   if(gdhUpdatePort||['preparing','installing','reloading'].includes(gdhUpdateState.phase)||typeof liveBusy!=='undefined'&&liveBusy)return {ok:false,code:'BUSY'};
+   if(!['production','development','personal'].includes(message.environment))return {ok:false,code:'INVALID_REQUEST'};
+   try{return await gdhNativeRequest({action:'switchEnvironment',environment:message.environment});}catch{return {ok:false,code:'HELPER_REQUIRED'};}
+  }
   if(message.type==='GDH_UPDATE_PING'){
    if(gdhUpdatePort)return {ok:false,code:'BUSY'};
    try{return await gdhNativeRequest({action:'ping'});}catch{return {ok:false,code:'HELPER_REQUIRED'};}
   }
-  if(message.confirmed!==true||!/^\d+\.\d+\.\d+$/.test(message.version||''))return {ok:false,code:'INVALID_REQUEST'};
+  if(!['production','development','personal'].includes(message.environment)||message.confirmed!==true||!/^\d+\.\d+\.\d+$/.test(message.version||''))return {ok:false,code:'INVALID_REQUEST'};
   const targetVersion=message.version.split('.').map(Number),currentVersion=chrome.runtime.getManifest().version.split('.').map(Number);
   const different=targetVersion.findIndex((value,index)=>value!==currentVersion[index]);
   if(different<0||targetVersion[different]<currentVersion[different])return {ok:false,code:'UP_TO_DATE'};
   if(gdhUpdatePort||['preparing','installing','reloading'].includes(gdhUpdateState.phase)||typeof liveBusy!=='undefined'&&liveBusy)return {ok:false,code:'BUSY'};
   gdhUpdateState={phase:'preparing',version:message.version};
-  const tabs=await chrome.tabs.query({url:'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/*'});
+  const tabs=await chrome.tabs.query({url:['https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/*','https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/*']});
   const eligible=tabs.filter(tab=>tab.id===message.tabId),targets=[];
   for(const tab of eligible){try{const result=await gdhUpdateWait(chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>true}));if(typeof result[0]?.documentId==='string')targets.push({tabId:tab.id,documentId:result[0].documentId});}catch{}}
   const language=message.language==='en'?'en':'ja';
@@ -74,7 +79,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   gdhUpdateState={phase:'installing',version:message.version};
   await chrome.storage.local.set({gdhUpdatePending:{phase:'installing',version:message.version,createdAt:Date.now()}});
   // The UI receives an immediate acknowledgement; the native port owns the long task.
-  gdhNativeRequest({action:'update',version:message.version}).then(async result=>{
+  gdhNativeRequest({action:'update',version:message.version,environment:message.environment}).then(async result=>{
    if(result?.ok!==true||result.version!==message.version)throw Error(result?.code||'UPDATE_FAILED');
    gdhUpdateState={phase:'reloading',version:message.version};
    await chrome.storage.local.set({gdhUpdatePending:{phase:'reload',version:message.version,createdAt:Date.now(),targets,targetCount:eligible.length,guideTabId:guide.id,language}});

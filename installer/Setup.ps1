@@ -53,6 +53,14 @@ try {
     foreach ($folder in @($target, $stage)) {
         if (![IO.Path]::GetFullPath($folder).StartsWith($resolvedBase, [StringComparison]::OrdinalIgnoreCase)) { throw (T '配置先の検証に失敗しました。' 'Installation path validation failed.') }
     }
+    $configPath = Join-Path $target 'gdh-config.jsonc'
+    $stageConfig = Join-Path $stage 'gdh-config.jsonc'
+    if (Test-Path -LiteralPath $configPath -PathType Leaf) {
+        if ((Get-Item -LiteralPath $configPath).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Invalid update config' }
+        Copy-Item -LiteralPath $configPath -Destination $stageConfig -Force
+    } else {
+        if (!(Test-Path -LiteralPath $stageConfig -PathType Leaf)) { throw 'Missing packaged update config' }
+    }
     $backup = $null
     if (Test-Path -LiteralPath $target) {
         if ((Get-Item -LiteralPath $target).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw (T '既存の保存先にリンクフォルダーは使用できません。' 'The existing extension folder must not be a link.') }

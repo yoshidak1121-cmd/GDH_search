@@ -12,13 +12,17 @@ Assert ((Select-GdhBrowser -Installed $both -Running $both -Default Edge) -eq 'E
 Assert ((Select-GdhBrowser -Saved Chrome -Installed @('Edge')) -eq 'Edge') 'Only installed browser'
 Assert ($null -eq (Select-GdhBrowser -Installed $both)) 'Ambiguous must ask'
 MustFail { Select-GdhBrowser -Requested Chrome -Installed @('Edge') }
+Assert ((Get-GdhUpdateChannel 'development').Endpoint -eq 'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json') 'Development channel'
+Assert ((Get-GdhUpdateChannel 'personal').Endpoint -eq 'https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release-personal.json') 'Personal channel'
+MustFail { Get-GdhUpdateChannel 'unknown' }
 $tag='v1.0.0'
-$url='https://github.com/yoshidak1121-cmd/GDH_search/releases/download/v1.0.0/'
-$release=@{tag_name=$tag;draft=$false;prerelease=$false;assets=@(@{name='GDH_Search_Setup_v1.0.0.zip';browser_download_url=($url+'GDH_Search_Setup_v1.0.0.zip')},@{name='SHA256SUMS_v1.0.0.txt';browser_download_url=($url+'SHA256SUMS_v1.0.0.txt')})}
+$url='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/'
+$release=@{tag_name=$tag;draft=$false;prerelease=$false;assets=@(@{name='GDH_Search_Setup_v1.0.0.zip';browser_download_url=($url+'GDH_Search_Setup_v1.0.0.zip');sha256=('0'*64)})}
 Assert ((Get-GdhReleasePlan $release).Version -eq '1.0.0') 'Release selection'
 $release.assets[0].browser_download_url='https://example.com/setup.zip'
 MustFail { Get-GdhReleasePlan $release }
 $release.assets[0].browser_download_url=$url+'GDH_Search_Setup_v1.0.0.zip'
+$release.assets[0].sha256='bad';MustFail { Get-GdhReleasePlan $release };$release.assets[0].sha256=('0'*64)
 $release.prerelease=$true;MustFail { Get-GdhReleasePlan $release };$release.prerelease=$false
 $testRoot=Join-Path ([IO.Path]::GetTempPath()) ('GDH-Setup-Test-'+[guid]::NewGuid().ToString('N'))
 $previousLocal=$env:LOCALAPPDATA
@@ -39,6 +43,7 @@ try {
  $extension=Join-Path $fixture 'GDH_Search_Extension'
  New-Item -ItemType Directory -Path $extension -Force | Out-Null
  foreach ($name in @('Setup.ps1','Browser.ps1','NativeHost.cs','NativeHost.ps1','Update.bat','Update.ps1')) { Copy-Item -LiteralPath (Join-Path $root "installer\$name") -Destination $fixture }
+ Copy-Item -LiteralPath (Join-Path $root 'extension\gdh-config.jsonc') -Destination $extension
  $manifest=@{name='GDH 機械情報 拡張検索';manifest_version=3;version='1.0.0'}
  $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $extension 'manifest.json') -Encoding UTF8
  Set-Content -LiteralPath (Join-Path $extension 'old.txt') -Value 'synthetic'
@@ -48,6 +53,15 @@ try {
  $target=Join-Path $base 'Extension'
  Assert (Test-Path -LiteralPath (Join-Path $target 'old.txt')) 'First file'
  Assert (Test-Path -LiteralPath (Join-Path $base 'Update.bat')) 'Persistent updater'
+ Assert ((Read-GdhUpdateConfig (Join-Path $target 'gdh-config.jsonc')).environment -eq 'production') 'Production default'
+ $configPath=Join-Path $target 'gdh-config.jsonc'
+ $customConfig='{ "role": 2, "environment": "development" } // preserve comment'
+ Set-Content -LiteralPath $configPath -Value $customConfig -Encoding ASCII
+ $savedConfig=Get-Content -LiteralPath $configPath -Raw
+ Assert ((Read-GdhUpdateConfig $configPath).role -eq 2) 'Admin role'
+ Set-Content -LiteralPath $configPath -Value '{"role":1,"environment":"personal"}' -Encoding ASCII
+ MustFail { Read-GdhUpdateConfig $configPath }
+ Set-Content -LiteralPath $configPath -Value $customConfig -Encoding ASCII
  Assert (!(Test-Path -LiteralPath (Join-Path $base 'setup.json'))) 'PrepareOnly stores no browser selection'
  Set-Content -LiteralPath (Join-Path $base 'unrelated.txt') -Value 'keep'
  $manifest.version='1.0.1';$manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $extension 'manifest.json') -Encoding UTF8
@@ -55,6 +69,9 @@ try {
  & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $fixture 'Setup.ps1') -PrepareOnly -Language en
  Assert ($LASTEXITCODE -eq 0) 'Update placement'
  Assert (Test-Path -LiteralPath (Join-Path $target 'new.txt')) 'New file'
+ Assert ((Read-GdhUpdateConfig $configPath).environment -eq 'development') 'Environment preserved'
+ Assert ((Get-Content -LiteralPath $configPath -Raw) -ceq $savedConfig) 'Comments and role preserved'
+ Set-Content -LiteralPath $configPath -Value '{"role":1,"environment":"production"}' -Encoding ASCII
  Assert (!(Test-Path -LiteralPath (Join-Path $target 'old.txt'))) 'Stale file removed'
  Assert (@(Get-ChildItem -LiteralPath $base -Directory -Filter 'Backup-*').Count -eq 1) 'Backup kept'
  Assert ((Get-Content -LiteralPath (Join-Path $base 'unrelated.txt')) -eq 'keep') 'Unrelated files preserved'
@@ -87,8 +104,9 @@ try {
  $script:fixtureZip=$zip
  $script:fixtureHash=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash+'  GDH_Search_Setup_v1.0.0.zip'
  @{name='GDH 機械情報 拡張検索';version='0.9.0'} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $target 'manifest.json') -Encoding UTF8
+ $release.assets[0].sha256=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
  $script:setupCalls=0
- function Invoke-RestMethod { param($Uri,$TimeoutSec,$Headers);Assert ($Uri -eq 'https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release.json') 'Pinned release source';return ($script:release | ConvertTo-Json -Depth 10) }
+ function Invoke-RestMethod { param($Uri,$TimeoutSec,$Headers);Assert ($Uri -eq 'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json') 'Pinned release source';return ($script:release | ConvertTo-Json -Depth 10) }
  function Invoke-WebRequest { param([switch]$UseBasicParsing,$TimeoutSec,$Uri,$OutFile);if($Uri.EndsWith('.zip')){Copy-Item -LiteralPath $script:fixtureZip -Destination $OutFile}else{Set-Content -LiteralPath $OutFile -Value $script:fixtureHash -Encoding ASCII} }
  function powershell.exe { param([switch]$NoLogo,[switch]$NoProfile,$ExecutionPolicy,$File);Assert (Test-Path -LiteralPath $File) 'Verified setup file';$script:setupCalls++;$global:LASTEXITCODE=0 }
  . (Join-Path $root 'installer\Update.ps1')

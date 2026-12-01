@@ -1,19 +1,22 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {chromium}=require('playwright');
+const environment=process.env.TEST_GDH_UPDATE_CHANNEL||'production',personal=environment==='personal',development=environment==='development';
 const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join(extension,'manifest.json');
 (async()=>{
  const original=fs.readFileSync(manifestFile,'utf8'),current=JSON.parse(original).version;
+ const configFile=path.join(extension,'gdh-config.jsonc'),originalConfig=fs.readFileSync(configFile,'utf8');fs.writeFileSync(configFile,JSON.stringify({role:personal?3:development?2:1,environment})+' // test comment');
  const parts=current.split('.').map(Number);parts[2]++;const next=parts.join('.');
- const prefix='https://github.com/yoshidak1121-cmd/GDH_search/releases/download/v'+next+'/';
- const release={tag_name:'v'+next,draft:false,prerelease:false,assets:['GDH_Search_Setup_v'+next+'.zip','SHA256SUMS_v'+next+'.txt'].map(name=>({name,browser_download_url:prefix+name}))};
+ const prefix=personal?'https://github.com/yoshidak1121-cmd/GDH_search/releases/download/v'+next+'/':development?'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/':'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/';
+ const endpoint=personal?'https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release-personal.json':prefix+'gdh-release.json';
+ const release={tag_name:'v'+next,draft:false,prerelease:false,assets:['GDH_Search_Setup_v'+next+'.zip'].map(name=>({name,browser_download_url:prefix+name,sha256:'a'.repeat(64)}))};
  const context=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,ignoreDefaultArgs:['--disable-extensions'],args:['--enable-unsafe-extension-debugging']});
  try{
   let loads=0,checks=0,checkFailure=true;const otherRequests=[];
   const origin='https://global-service.fa-cnc.idc-t.melco.co.jp';
   await context.route(/^https?:/,route=>{
    const url=new URL(route.request().url());
-   if(url.href==='https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release.json'){checks++;if(checkFailure)return route.fulfill({status:403,body:'rate limited'});assert.equal(route.request().headers().cookie,undefined);return route.fulfill({contentType:'application/json',body:JSON.stringify(release)});}
+   if(url.href===endpoint){checks++;if(checkFailure)return route.fulfill({status:403,body:'rate limited'});assert.equal(route.request().headers().cookie,undefined);return route.fulfill({contentType:'application/json',body:JSON.stringify(release)});}
    if(url.href===origin+'/cncservice/synthetic-update'){
     loads++;return route.fulfill({contentType:'text/html',body:'<!doctype html><h1>Fixture '+loads+'</h1><form id="frmmain" method="post"><input name="dataview_cd" value="synthetic-view"></form>'});
    }
@@ -29,7 +32,9 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
   const frame=await viewerPromise;await frame.waitForLoadState();
   await frame.locator('.gdh-update-check').filter({hasText:'HTTP 403'}).waitFor();
   assert.equal(await frame.locator('.gdh-update-banner').count(),0);
-  await frame.locator('body').evaluate(()=>chrome.storage.local.set({gdhReleaseInfo:{checkedAt:Date.now(),version:chrome.runtime.getManifest().version}}));
+  assert.equal(await frame.locator('.gdh-environment-select').isVisible(),personal||development);
+  if(personal||development)assert.deepEqual(await frame.locator('.gdh-environment-select option').evaluateAll(items=>items.map(x=>x.value)),personal?['production','development','personal']:['production','development']);
+  await frame.locator('body').evaluate(environment=>chrome.storage.local.set({[{personal:'gdhPersonalReleaseInfo',development:'gdhDevelopmentReleaseInfo',production:'gdhInternalReleaseInfo'}[environment]]:{checkedAt:Date.now(),version:chrome.runtime.getManifest().version}}),environment);
   checkFailure=false;await frame.getByRole('button',{name:'再確認',exact:true}).click();
   await frame.locator('.gdh-update-banner').filter({hasText:'最新版があります'}).waitFor();assert.equal(checks,2);
   await frame.locator('body').evaluate(()=>chrome.runtime.sendMessage({type:'GDH_UPDATE_STATUS'}));
@@ -51,7 +56,7 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
   const guide=await guidePromise;await guide.waitForLoadState();
   await guide.locator('#updateStatus').filter({hasText:'取得・確認'}).waitFor();
   const messages=await worker.evaluate(()=>globalThis.fixtureNativeMessages);
-  assert.deepEqual(messages,[{action:'update',version:next}]);
+  assert.deepEqual(messages,[{action:'update',version:next,environment}]);
   assert.equal(loads,1);
   // The synthetic helper replaces only this ignored build manifest, then reports success.
   fs.writeFileSync(manifestFile,JSON.stringify({...JSON.parse(original),version:next}));
@@ -62,6 +67,6 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
   const state=await newWorker.evaluate(()=>gdhUpdateState);assert.equal(state.phase,'done');assert.equal(state.reloaded,1);
   const pending=await newWorker.evaluate(()=>chrome.storage.local.get('gdhUpdatePending'));assert.equal(pending.gdhUpdatePending,undefined);
   if(!guide.isClosed())await guide.locator('#updateStatus').filter({hasText:'更新完了'}).waitFor();
-  console.log('PASS: visible HTTP failure, manual retry bypasses cache, release metadata without API or cookies, exact update prompt, Yes starts native version-only request, replaced files are reloaded, original GDH document receives exactly one automatic F5, pending state cleared');
- }finally{await context.close();fs.writeFileSync(manifestFile,original);}
+  console.log('PASS: visible HTTP failure, manual retry bypasses cache, release metadata without API or cookies, exact update prompt, Yes starts native version and environment request, replaced files are reloaded, original GDH document receives exactly one automatic F5, pending state cleared');
+ }finally{await context.close();fs.writeFileSync(manifestFile,original);fs.writeFileSync(configFile,originalConfig);}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -105,11 +105,11 @@ GDH画面の「拡張ツールを新しいタブで開く」、または拡張�
 
 ### 導入支援BATを使う（Windows）
 
-[導入支援パッケージ](https://github.com/yoshidak1121-cmd/GDH_search/releases/latest)の **GDH_Search_Setup.zip** を「すべて展開」し、**Install.bat** をダブルクリックします。Edge／Chromeを自動選択し、拡張機能を `%LOCALAPPDATA%\GDH_Search\Extension` に配置し、読み込み先のパスをコピーして拡張機能管理画面を開きます。
+社内Webの導入支援パッケージ **GDH_Search_Setup_v<版番号>.zip** を「すべて展開」し、**Install.bat** をダブルクリックします。Edge／Chromeを自動選択し、拡張機能を `%LOCALAPPDATA%\GDH_Search\Extension` に配置し、読み込み先のパスをコピーして拡張機能管理画面を開きます。
 
-自動更新ヘルパーが未登録の場合は、[最新版Setup ZIP](https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/GDH_Search_Setup.zip)を展開し、Install.batを実行して更新ヘルパーを登録します。開発者モードをオンにして本拡張機能を再読み込みし、GDHでF5してください。追加権限の確認が出る場合は内容を確認します。
+自動更新ヘルパーが未登録の場合は、社内Webの最新版Setup ZIPを展開し、Install.batを実行して更新ヘルパーを登録します。開発者モードをオンにして本拡張機能を再読み込みし、GDHでF5してください。追加権限の確認が出る場合は内容を確認します。
 
-次回からは起動時にGitHubの最新版を確認し、「はい」で取得・SHA-256照合・一式置換・拡張機能再読み込み・起動元GDH画面のF5相当まで自動で行います。別のページに移動したGDHタブは更新しません。ポップアップの **更新・設定** にはEdge／Chrome別の案内とヘルパー接続確認があります。デスクトップへの配置はありません。
+v1.21.4以降は起動時に社内Webの最新版を確認し、「はい」で取得・SHA-256照合・一式置換・拡張機能再読み込み・起動元GDH画面のF5相当まで自動で行います。別のページに移動したGDHタブは更新しません。ポップアップの **更新・設定** にはEdge／Chrome別の案内とヘルパー接続確認があります。デスクトップへの配置はありません。
 
 導入案内はWindowsの表示言語から自動選択します。日本語のWindowsでは日本語、それ以外では英語になります。`START_HERE.txt` が入口です。日本語は `README_ja.txt`、英語は `README_en.txt` を参照してください。検索画面の表示言語は画面内の言語選択で切り替えられます。
 
@@ -346,12 +346,12 @@ If a check fails, contact Yoshida, NC Strategy, with the item number, extension 
 
 ### 拡張機能を有効にする（Chrome / Edge）
 
-1. [最新版Setup ZIP](https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/GDH_Search_Setup.zip)をダウンロードし、「すべて展開」します。
+1. 社内Webの最新版Setup ZIPをダウンロードし、「すべて展開」します。
 2. **Install.bat** を実行します。ヘルパーを登録し、専用フォルダーへ配置します。
 3. 初回は拡張機能管理で開発者モードをオンにし、「展開して読み込み」で **`%LOCALAPPDATA%\GDH_Search\Extension`** を選択します。Downloads内のフォルダーは選びません。
 4. GDH画面を再読み込みします。次回からは更新確認の「はい」で更新できます。
 
-配布ZIPはSetupへ一本化しました。版番号付きSetup ZIP・SHA256SUMS・gdh-release.jsonは既存の自動更新との互換性のために残しています。
+共通ZIPと環境別JSONを生成し、社内の各環境には2ファイルを配置します。個人開発はGitHubを利用します。v1.21.3以前は共通ZIPを一度手動で導入してください。管理者向け配置手順は [INTERNAL_UPDATE.md](INTERNAL_UPDATE.md) を参照。
 すでに登録済みの場合は、拡張機能管理画面でスイッチをオンにしてください。
 
 ### 拡張検索画面を開く

@@ -5,12 +5,12 @@ v1.21.0：GDH画面の「拡張ツールを新しいタブで開く」で起動�
 
 Windows one-time setup: extract the latest Setup ZIP, run **Install.bat**, keep Developer mode enabled, reload the extension and press F5 on GDH. This registers the per-user native update helper. Later startup prompts need only **Yes**. **Updates and setup** provides Edge/Chrome instructions. No desktop files are created.
 
-Windows：今回だけ最新版Setup ZIPの **Install.bat** でヘルパー登録 → 開発者モードをオン → 拡張機能の ↻ → GDHでF5。次回からは起動時の確認で **はい** を選ぶと自動更新・再読み込みまで行います。**更新・設定** からブラウザー別の案内を確認できます。デスクトップへの配置はありません。
+Windows：社内Webから取得した最新版Setup ZIP（v1.21.3以前からは一度だけ手動更新）の **Install.bat** でヘルパー登録 → 開発者モードをオン → 拡張機能の ↻ → GDHでF5。次回からは起動時の確認で **はい** を選ぶと自動更新・再読み込みまで行います。**更新・設定** からブラウザー別の案内を確認できます。デスクトップへの配置はありません。
 
 ## English quick start
 
 For Windows, Microsoft Edge or Google Chrome. This is the manual extension package.
-For guided file preparation, use `GDH_Search_Setup.zip` and read `START_HERE.txt`.
+For guided file preparation, use `GDH_Search_Setup_v<version>.zip` and read `START_HERE.txt`.
 
 1. Extract the ZIP and keep `GDH_Search_Extension` in a permanent location.
 2. Open `edge://extensions/` or `chrome://extensions/` in the browser/profile you use for GDH.
@@ -30,14 +30,14 @@ For independent development of a similar extension, consult Yoshida, NC Strategy
 
 ## 日本語
 
-手順案内付きの配布ZIPは `GDH_Search_Setup.zip` です。`START_HERE.txt` から開始します。
+手順案内付きの配布ZIPは `GDH_Search_Setup_v<version>.zip` です。`START_HERE.txt` から開始します。
 手動導入は以下を参照してください。海外拠点の別URLには対応していません。
 
 # Chrome / Edge 拡張機能の導入
 
-Windows用の導入支援パッケージも提供します。`GDH_Search_Setup.zip` をすべて展開し、`Install.bat` を実行してください。配置・更新を補助し、最後の登録操作は手動で行います。詳しくは [READMEの導入支援手順](README.md#導入支援batを使うwindows)および同梱の「START_HERE.txt」を参照してください。
+Windows用の導入支援パッケージも提供します。`GDH_Search_Setup_v<version>.zip` をすべて展開し、`Install.bat` を実行してください。配置・更新を補助し、最後の登録操作は手動で行います。詳しくは [READMEの導入支援手順](README.md#導入支援batを使うwindows)および同梱の「START_HERE.txt」を参照してください。
 
-配布ファイル：`GDH_Search_Setup.zip`（拡張機能を同梱）
+配布ファイル：`GDH_Search_Setup_v<version>.zip`（拡張機能を同梱）
 
 通常はInstall.batで配置した `%LOCALAPPDATA%\GDH_Search\Extension` を読み込んでください。以下の手動導入では更新ヘルパーは登録されません。
 

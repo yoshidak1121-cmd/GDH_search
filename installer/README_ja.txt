@@ -19,7 +19,7 @@ Windows更新ヘルパー
 企業のポリシーでヘルパーが許可されない場合は、従来の手動更新を利用してください。
 
 手動更新・初回登録
-https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/GDH_Search_Setup.zip
+https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json
 初回登録は「展開して読み込み」で %LOCALAPPDATA%\GDH_Search\Extension を指定。
 以前別の場所から登録した場合は、この配置先へ登録し直してください。
 管理画面：edge://extensions/ または chrome://extensions/

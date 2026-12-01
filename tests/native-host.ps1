@@ -44,14 +44,24 @@ try{
    return $reply
   }finally{if(!$process.HasExited){$process.Kill()};$process.Dispose()}
  }
+ $configPath=Join-Path $testRoot 'Extension\gdh-config.jsonc'
+ Set-Content -LiteralPath $configPath -Value '{"role":1,"environment":"production"} // role' -Encoding ASCII
+ Assert ((Invoke-FixtureHost $origin @{action='switchEnvironment';environment='development'}).code -eq 'ENVIRONMENT_DENIED') 'User cannot switch'
+ Set-Content -LiteralPath $configPath -Value '{"role":2,"environment":"production"} // keep comment' -Encoding ASCII
+ Assert ((Invoke-FixtureHost $origin @{action='switchEnvironment';environment='personal'}).code -eq 'ENVIRONMENT_DENIED') 'Admin cannot switch personal'
+ Assert ((Invoke-FixtureHost $origin @{action='switchEnvironment';environment='development'}).ok) 'Admin can switch development'
+ Assert ((Get-Content -LiteralPath $configPath -Raw).Contains('"development"} // keep comment')) 'Comment preserved'
+ Set-Content -LiteralPath $configPath -Value '{"role":3,"environment":"production"} // developer' -Encoding ASCII
+ Assert ((Invoke-FixtureHost $origin @{action='switchEnvironment';environment='personal'}).ok) 'Developer can switch personal'
  $ping=Invoke-FixtureHost $origin @{action='ping'};Assert ($ping.ok -and $ping.version -eq '0.9.0') ('Native ping: '+($ping|ConvertTo-Json -Compress))
  $denied=Invoke-FixtureHost 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/' @{action='ping'}
  Assert ($denied.code -eq 'ORIGIN_DENIED') 'Foreign origin rejected'
  Assert ((Invoke-FixtureHost $origin @{action='delete';path='C:\anything'}).code -eq 'INVALID_REQUEST') 'Arbitrary commands rejected'
- Assert ((Invoke-FixtureHost $origin @{action='update';version='1.0.0 & echo unsafe'}).code -eq 'INVALID_REQUEST') 'Argument injection rejected'
+ Assert ((Invoke-FixtureHost $origin @{action='update';environment='production';version='1.0.0 & echo unsafe'}).code -eq 'INVALID_REQUEST') 'Argument injection rejected'
  Assert ((Invoke-FixtureHost $origin @{action='ping'} 5000).code -eq 'INVALID_REQUEST') 'Oversized input rejected'
  @'
-param([switch]$Silent,[string]$ExpectedVersion)
+param([switch]$Silent,[string]$ExpectedVersion,[string]$ExpectedEnvironment)
+if($ExpectedEnvironment -ne 'production'){exit 3}
 if(!$Silent){exit 2}
 Write-Host 'SYNTHETIC CHILD LOG MUST NOT ENTER NATIVE STDOUT'
 $path=Join-Path $PSScriptRoot 'Extension\manifest.json'
@@ -60,10 +70,10 @@ $manifest.version=$ExpectedVersion
 $manifest|ConvertTo-Json|Set-Content -LiteralPath $path -Encoding UTF8
 exit 0
 '@|Set-Content -LiteralPath (Join-Path $testRoot 'Update.ps1') -Encoding UTF8
- $updated=Invoke-FixtureHost $origin @{action='update';version='1.0.1'}
+ $updated=Invoke-FixtureHost $origin @{action='update';environment='production';version='1.0.1'}
  Assert ($updated.ok -and $updated.version -eq '1.0.1') 'Verified child update and clean protocol'
  'exit 1'|Set-Content -LiteralPath (Join-Path $testRoot 'Update.ps1') -Encoding UTF8
- Assert ((Invoke-FixtureHost $origin @{action='update';version='1.0.2'}).code -eq 'UPDATE_FAILED') 'Child failure surfaced'
+ Assert ((Invoke-FixtureHost $origin @{action='update';environment='production';version='1.0.2'}).code -eq 'UPDATE_FAILED') 'Child failure surfaced'
  Write-Host 'PASS: native executable framing, Chromium path ID, HKCU host registration, origin/action/size/argument guards, silent verified child update, child-log isolation and failure'
 }finally{
  foreach($key in $createdRegistry){Remove-Item -LiteralPath $key -Force}

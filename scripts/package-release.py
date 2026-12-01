@@ -19,29 +19,24 @@ out = root / 'dist/release'
 if out.exists():
     shutil.rmtree(out)
 out.mkdir(parents=True)
-packages = []
-for folder in ['GDH_Search_Setup']:
-    archive_path = out / f'{folder}_v{version}.zip'
-    with zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_DEFLATED) as archive:
-        for source in sorted((root / 'dist' / folder).rglob('*')):
-            if source.is_file():
-                archive.write(source, folder + '/' + str(source.relative_to(root / 'dist' / folder)))
-    packages.append(archive_path)
-stable_setup = out / 'GDH_Search_Setup.zip'
-shutil.copyfile(out / f'GDH_Search_Setup_v{version}.zip', stable_setup)
-packages.append(stable_setup)
-checksums = []
-for package in sorted(packages):
-    with zipfile.ZipFile(package) as archive:
-        assert archive.testzip() is None
-        assert all(not name.endswith('.csv') and '/reference/' not in name for name in archive.namelist())
-    checksums.append(hashlib.sha256(package.read_bytes()).hexdigest() + '  ' + package.name)
-    print(package.name, package.stat().st_size)
-(out / f'SHA256SUMS_v{version}.txt').write_text('\n'.join(checksums) + '\n')
-
-# Published with the packages: no API quota and no unpublished main-branch version.
-release_info = {'tag_name': 'v' + version, 'draft': False, 'prerelease': False,
-                'assets': [{'name': name, 'browser_download_url':
-                    f'https://github.com/yoshidak1121-cmd/GDH_search/releases/download/v{version}/{name}'}
-                    for name in [f'GDH_Search_Setup_v{version}.zip', f'SHA256SUMS_v{version}.txt']]}
-(out / 'gdh-release.json').write_text(json.dumps(release_info) + '\n')
+package = out / f'GDH_Search_Setup_v{version}.zip'
+with zipfile.ZipFile(package, 'w', zipfile.ZIP_DEFLATED) as archive:
+    for item in sorted(setup.rglob('*')):
+        if item.is_file():
+            archive.write(item, 'GDH_Search_Setup/' + item.relative_to(setup).as_posix())
+with zipfile.ZipFile(package) as archive:
+    assert archive.testzip() is None
+    assert all(not name.endswith('.csv') and '/reference/' not in name for name in archive.namelist())
+    assert json.loads(re.sub(r'//[^\r\n]*', '', archive.read('GDH_Search_Setup/GDH_Search_Extension/gdh-config.jsonc').decode('utf-8'))) == {'role':1,'environment':'production'}
+sha256 = hashlib.sha256(package.read_bytes()).hexdigest()
+channels = {
+    'gdh-release.json': 'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/',
+    'gdh-release-development.json': 'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/',
+    'gdh-release-personal.json': 'https://github.com/yoshidak1121-cmd/GDH_search/releases/' + f'download/v{version}/'
+}
+for metadata, prefix in channels.items():
+    info = {'tag_name': 'v' + version, 'draft': False, 'prerelease': False,
+            'assets': [{'name': package.name, 'browser_download_url': prefix + package.name, 'sha256': sha256}]}
+    (out / metadata).write_text(json.dumps(info) + '\n')
+assert {p.name for p in out.iterdir()} == set(channels) | {package.name}
+print(package.name, package.stat().st_size)

@@ -19,6 +19,7 @@ jobs:
       - run: node tests/english-headers.cjs
       - run: node tests/smoke.cjs
       - run: node tests/countries.cjs
+      - run: python3 scripts/package-release.py
 
   extension:
     runs-on: ubuntu-latest
@@ -50,6 +51,12 @@ jobs:
       - run: node tests/form-investigation.cjs
       - run: node tests/form-tour.cjs
       - run: node tests/update-browser.cjs
+      - run: node tests/update-browser.cjs
+        env:
+          TEST_GDH_UPDATE_CHANNEL: development
+      - run: node tests/update-browser.cjs
+        env:
+          TEST_GDH_UPDATE_CHANNEL: personal
       - uses: actions/upload-artifact@v4
         if: always()
         with:
