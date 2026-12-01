@@ -1,4 +1,5 @@
 {
   "role": 1, // 1: 一般ユーザー / 2: 管理者 / 3: 開発者
-  "environment": "production" // production: 本番 / development: 開発 / personal: 個人開発
+  "environment": "production", // production: 本番 / development: 開発 / personal: GitHub
+  "developmentMode": false // 開発環境モード
 }

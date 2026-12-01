@@ -7,7 +7,8 @@ function Read-GdhUpdateConfig([string]$Path) {
     $raw = Get-Content -LiteralPath $Path -Raw -Encoding UTF8
     $clean = [regex]::Replace($raw, '"(?:\\.|[^"\\])*"|//[^\r\n]*', [System.Text.RegularExpressions.MatchEvaluator]{ param($m) if ($m.Value.StartsWith('//')) { return '' }; return $m.Value })
     $config = $clean | ConvertFrom-Json
-    if (@($config.PSObject.Properties.Name).Count -ne 2 -or !($config.role -is [int] -or $config.role -is [long]) -or $config.role -notin @(1,2,3) -or $config.environment -cnotin @('production','development','personal') -or ($config.role -eq 1 -and $config.environment -cne 'production') -or ($config.role -eq 2 -and $config.environment -ceq 'personal')) { throw 'Invalid update config' }
+    if (@($config.PSObject.Properties.Name).Count -notin @(2,3) -or !($config.role -is [int] -or $config.role -is [long]) -or $config.role -notin @(1,2,3) -or $config.environment -cnotin @('production','development','personal') -or ($config.role -eq 1 -and $config.environment -cne 'production') -or ($config.role -eq 2 -and $config.environment -ceq 'personal')) { throw 'Invalid update config' }
+    if (@($config.PSObject.Properties.Name).Count -eq 3 -and (!($config.developmentMode -is [bool]) -or ($config.environment -ceq 'development' -and !$config.developmentMode) -or ($config.environment -ceq 'production' -and $config.developmentMode))) { throw 'Invalid development mode' }
     return $config
 }
 function Get-GdhUpdateChannel([string]$EnvironmentName) {

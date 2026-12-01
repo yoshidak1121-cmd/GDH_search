@@ -69,39 +69,28 @@ public class GdhNativeHost {
     static Dictionary<string,object> ParseConfig(string text) {
         string clean=Regex.Replace(text,@"(""(?:\\.|[^""\\])*"")|//[^\r\n]*",m=>m.Groups[1].Success?m.Value:"");
         var config=Json.Deserialize<Dictionary<string,object>>(clean);
-        if(config==null||config.Count!=2||!config.ContainsKey("role")||!config.ContainsKey("environment")||!(config["role"] is int)||!Allowed((int)config["role"],config["environment"] as string))throw new IOException();
+        if(config==null||(config.Count!=2&&config.Count!=3)||!config.ContainsKey("role")||!config.ContainsKey("environment")||!(config["role"] is int)||!Allowed((int)config["role"],config["environment"] as string))throw new IOException();
+        if(config.Count==3&&(!config.ContainsKey("developmentMode")||!(config["developmentMode"] is bool)))throw new IOException();
+        if(config.ContainsKey("developmentMode")&&((string)config["environment"]=="development"&&!(bool)config["developmentMode"]||(string)config["environment"]=="production"&&(bool)config["developmentMode"]))throw new IOException();
         return config;
     }
-    static bool VerifyPassword(int role,string password) {
-        if(String.IsNullOrEmpty(password)||password.Length>256)return false;
-        string path=Path.Combine(Root,"gdh-access.json");
-        if(!File.Exists(path)||(File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)return false;
-        var access=Load(path);
-        if(!(access["role"] is int)||(int)access["role"]!=role||!(access["iterations"] is int)||(int)access["iterations"]!=300000)return false;
-        byte[] salt=Convert.FromBase64String((string)access["salt"]),expected=Convert.FromBase64String((string)access["hash"]);
-        if(salt.Length!=32||expected.Length!=32)return false;
-        using(var kdf=new Rfc2898DeriveBytes(password,salt,300000)){
-            byte[] actual=kdf.GetBytes(32);int diff=0;
-            for(int i=0;i<actual.Length;i++)diff|=actual[i]^expected[i];
-            Array.Clear(actual,0,actual.Length);return diff==0;
-        }
-    }
-    static void SwitchEnvironment(string environment,string password) {
+    // Public mode codes: operational convenience only, not authentication.
+    static void SwitchMode(string password) {
+        if(password!="AdminDev"&&password!="AdminGit"){Fail("PASSWORD_DENIED");return;}
         using(var updateLock=new FileStream(Path.Combine(Root,"update.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
             string path=ConfigPath(),text=File.ReadAllText(path,Encoding.UTF8);
             var config=ParseConfig(text);
-            int role=(int)config["role"];
-            if(role<2||!Allowed(role,environment)){Fail("ENVIRONMENT_DENIED");return;}
-            if(!File.Exists(Path.Combine(Root,"gdh-access.json"))){Fail("ACCESS_NOT_CONFIGURED");return;}
-            if(!VerifyPassword(role,password)){Fail("PASSWORD_DENIED");return;}
-            // Replace only the real JSON property, preserving comments and other formatting.
-            var pattern=new Regex(@"(""environment""\s*:\s*"")(production|development|personal)("")|//[^\r\n]*");
-            int count=0;
-            string next=pattern.Replace(text,m=>{if(!m.Groups[1].Success)return m.Value;count++;return m.Groups[1].Value+environment+m.Groups[3].Value;});
-            if(count!=1||!Allowed(role,(string)ParseConfig(next)["environment"]))throw new IOException();
+            string environment=(string)config["environment"];
+            bool dev=config.ContainsKey("developmentMode")?(bool)config["developmentMode"]:environment=="development";
+            bool git=environment=="personal";
+            if(password=="AdminDev")dev=!dev;else git=!git;
+            environment=git?"personal":dev?"development":"production";
+            int role=git?3:dev?2:1;
+            string next="{\r\n  \"role\": "+role+", // 1: User / 2: Administrator / 3: Developer\r\n  \"environment\": \""+environment+"\", // production / development / personal\r\n  \"developmentMode\": "+(dev?"true":"false")+" // GDH development mode\r\n}\r\n";
+            ParseConfig(next);
             string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try{File.WriteAllText(temp,next,new UTF8Encoding(false));File.Replace(temp,path,null);}finally{if(File.Exists(temp))File.Delete(temp);}
-            Send(new {ok=true,environment=environment});
+            Send(new {ok=true,environment=environment,developmentMode=dev,role=role});
         }
     }
     public static int Main(string[] args) {
@@ -116,7 +105,7 @@ public class GdhNativeHost {
             string action=request.ContainsKey("action")?request["action"] as string:null;
             if(action=="ping"){Send(new {ok=true,version=InstalledVersion()});return 0;}
             string environment=request.ContainsKey("environment")?request["environment"] as string:null;
-            if(action=="switchEnvironment"){SwitchEnvironment(environment,request.ContainsKey("password")?request["password"] as string:null);return 0;}
+            if(action=="switchMode"){SwitchMode(request.ContainsKey("password")?request["password"] as string:null);return 0;}
             string version=request.ContainsKey("version")?request["version"] as string:null;
             if((action!="update"&&action!="updateBrowser")||!(environment=="production"||environment=="development"||environment=="personal")||version==null||!Regex.IsMatch(version,@"\A[0-9]+\.[0-9]+\.[0-9]+\z")){Fail("INVALID_REQUEST");return 1;}
             if((action=="updateBrowser")!=(environment!="personal")){Fail("INVALID_REQUEST");return 1;}

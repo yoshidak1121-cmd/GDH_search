@@ -32,13 +32,10 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
   const frame=await viewerPromise;await frame.waitForLoadState();
   await frame.locator('.gdh-update-check').filter({hasText:'HTTP 403'}).waitFor();
   assert.equal(await frame.locator('.gdh-update-banner').count(),0);
-  assert.equal(await frame.locator('.gdh-developer-button').isVisible(),personal||development);
-  if(personal||development){
-   await frame.locator('.gdh-developer-button').click();
-   assert.equal(await frame.locator('.gdh-access-dialog input[type=password]').isVisible(),true);
-   assert.deepEqual(await frame.locator('.gdh-environment-select option').evaluateAll(items=>items.map(x=>x.value)),personal?['production','development','personal']:['production','development']);
-   await frame.getByRole('button',{name:'閉じる',exact:true}).click();
-  }
+  assert.equal(await frame.locator('.gdh-developer-button').isVisible(),true);
+  await frame.locator('.gdh-developer-button').click();
+  assert.equal(await frame.locator('.gdh-access-dialog input[type=password]').isVisible(),true);
+  await frame.getByRole('button',{name:'閉じる',exact:true}).click();
   await frame.locator('body').evaluate(environment=>chrome.storage.local.set({[{personal:'gdhPersonalReleaseInfo',development:'gdhDevelopmentReleaseInfo',production:'gdhInternalReleaseInfo'}[environment]]:{checkedAt:Date.now(),version:chrome.runtime.getManifest().version}}),environment);
   checkFailure=false;await frame.getByRole('button',{name:'再確認',exact:true}).click();
   await frame.locator('.gdh-update-banner').filter({hasText:'最新版があります'}).waitFor();assert.equal(checks,2);

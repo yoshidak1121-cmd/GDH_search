@@ -13,26 +13,24 @@
  const developerButton=document.createElement('button');developerButton.type='button';developerButton.className='gdh-developer-button';developerButton.hidden=true;
  const switchStatus=document.createElement('span');switchStatus.setAttribute('role','status');
  const dialog=document.createElement('dialog');dialog.className='gdh-access-dialog';
- const heading=document.createElement('h2'),label=document.createElement('label'),selector=document.createElement('select'),passwordLabel=document.createElement('label'),password=document.createElement('input'),confirm=document.createElement('button'),cancel=document.createElement('button'),message=document.createElement('p');
- selector.className='gdh-environment-select';password.type='password';password.autocomplete='current-password';password.maxLength=256;message.setAttribute('role','status');
- label.append(selector);passwordLabel.append(password);confirm.type=cancel.type='button';
- dialog.append(heading,label,passwordLabel,confirm,cancel,message);document.body.append(dialog);
+ const heading=document.createElement('h2'),passwordLabel=document.createElement('label'),password=document.createElement('input'),confirm=document.createElement('button'),cancel=document.createElement('button'),message=document.createElement('p');
+ password.type='password';password.autocomplete='off';password.maxLength=32;message.setAttribute('role','status');
+ passwordLabel.append(password);confirm.type=cancel.type='button';
+ dialog.append(heading,passwordLabel,confirm,cancel,message);document.body.append(dialog);
  developerButton.addEventListener('click',()=>{
-  if(!config||config.role<2)return;
-  heading.textContent=tr('開発者・管理者用','Developer / administrator');
-  label.firstChild===selector&&label.insertBefore(document.createTextNode(tr('更新先：','Update source: ')),selector);
-  passwordLabel.firstChild===password&&passwordLabel.insertBefore(document.createTextNode(tr('パスワード：','Password: ')),password);
-  selector.setAttribute('aria-label',tr('利用環境','Update environment'));password.setAttribute('aria-label',tr('パスワード','Password'));
-  selector.replaceChildren(...gdhAllowedEnvironments(config.role).map(value=>{const option=document.createElement('option');option.value=value;option.textContent=value==='personal'?tr('個人開発（GitHub）','Personal (GitHub)'):value==='development'?tr('開発環境','Development'):tr('本番環境','Production');return option;}));
-  selector.value=config.environment;confirm.textContent=tr('切り替え','Switch');cancel.textContent=tr('閉じる','Close');message.textContent='';password.value='';dialog.showModal();password.focus();
+  if(!config)return;
+  heading.textContent=tr('開発者用モード','Developer modes');
+  if(passwordLabel.firstChild===password)passwordLabel.insertBefore(document.createTextNode(tr('切替コード：','Mode code: ')),password);
+  password.setAttribute('aria-label',tr('パスワード','Password'));
+  confirm.textContent=tr('切り替え','Switch');cancel.textContent=tr('閉じる','Close');message.textContent='';password.value='';dialog.showModal();password.focus();
  });
  cancel.addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{password.value='';message.textContent='';});
  confirm.addEventListener('click',async()=>{
   if(!password.value||confirm.disabled)return;
   confirm.disabled=true;const secret=password.value;password.value='';
   try{
-   const result=await chrome.runtime.sendMessage({type:'GDH_UPDATE_SWITCH_ENVIRONMENT',environment:selector.value,password:secret});
-   if(!result?.ok){message.textContent=result?.code==='ACCESS_NOT_CONFIGURED'?tr('初回の開発者・管理者パスワード設定が必要です。','Initial password setup is required.'):tr('パスワードまたは権限を確認してください。','Check password and permissions.');return;}
+   const result=await chrome.runtime.sendMessage({type:'GDH_UPDATE_SWITCH_ENVIRONMENT',password:secret});
+   if(!result?.ok){message.textContent=tr('切替コードを確認してください。','Check the mode code.');return;}
    dialog.close();await check(true);
   }catch{message.textContent=tr('環境変更に失敗しました。','Unable to switch environment.');}
   finally{confirm.disabled=false;}
@@ -42,10 +40,10 @@
  let state='checking',detail='';
  function show(){
   const labels={checking:tr('最新版を確認中…','Checking for updates…'),current:tr('最新版です。','Up to date.'),available:tr('最新版があります。','Update available.'),failed:tr('更新確認に失敗しました。','Update check failed.')};
-  status.textContent=(config?.environment==='personal'?tr('個人開発 · ','Personal · '):config?.environment==='development'?tr('開発環境 · ','Development · '):'')+'v'+current+' · '+labels[state]+(detail?' ('+detail+')':'');
+  status.textContent=(config?.developmentMode?tr('開発環境 · ','Development · '):'')+(config?.environment==='personal'?'GitHub · ':'')+'v'+current+' · '+labels[state]+(detail?' ('+detail+')':'');
   retry.textContent=tr('再確認','Check again');retry.disabled=busy;
   manual.textContent=tr('更新・設定','Updates and setup');
-  developerButton.hidden=!(config?.role>=2);developerButton.disabled=busy;developerButton.textContent=tr('開発者用','Developer');
+  developerButton.hidden=false;developerButton.disabled=busy||!config;developerButton.textContent=[config?.developmentMode?tr('開発環境モード','Development mode'):'',config?.environment==='personal'?tr('GitHubモード','GitHub mode'):''].filter(Boolean).join(' + ')||tr('開発者用','Developer');
  }
  retry.addEventListener('click',()=>check(true));
  function draw(){

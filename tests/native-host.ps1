@@ -52,22 +52,15 @@ try{
  }
  $configPath=Join-Path $testRoot 'Extension\gdh-config.jsonc'
  Set-Content -LiteralPath $configPath -Value '{"role":1,"environment":"production"} // role' -Encoding ASCII
- Assert ((Invoke-FixtureHost $origin @{action='switchEnvironment';environment='development'}).code -eq 'ENVIRONMENT_DENIED') 'User cannot switch'
- Set-Content -LiteralPath $configPath -Value '{"role":2,"environment":"production"} // keep comment' -Encoding ASCII
- Assert ((Invoke-FixtureHost $origin @{action='switchEnvironment';environment='personal'}).code -eq 'ENVIRONMENT_DENIED') 'Admin cannot switch personal'
- Assert ((Invoke-FixtureHost $origin @{action='switchEnvironment';environment='development';password='synthetic-only'}).code -eq 'ACCESS_NOT_CONFIGURED') 'Password provisioning required'
- function Set-FixtureAccess([int]$Role){
-  $salt=New-Object byte[] 32;$kdf=[Security.Cryptography.Rfc2898DeriveBytes]::new('synthetic-only',$salt,300000)
-  try{$hash=$kdf.GetBytes(32)}finally{$kdf.Dispose()}
-  @{role=$Role;iterations=300000;salt=[Convert]::ToBase64String($salt);hash=[Convert]::ToBase64String($hash)}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $testRoot 'gdh-access.json') -Encoding UTF8
- }
- Set-FixtureAccess 2
- Assert ((Invoke-FixtureHost $origin @{action='switchEnvironment';environment='development';password='incorrect'}).code -eq 'PASSWORD_DENIED') 'Wrong password rejected'
- Assert ((Invoke-FixtureHost $origin @{action='switchEnvironment';environment='development';password='synthetic-only'}).ok) 'Admin can switch development'
- Assert ((Get-Content -LiteralPath $configPath -Raw).Contains('"development"} // keep comment')) 'Comment preserved'
- Set-Content -LiteralPath $configPath -Value '{"role":3,"environment":"production"} // developer' -Encoding ASCII
- Set-FixtureAccess 3
- Assert ((Invoke-FixtureHost $origin @{action='switchEnvironment';environment='personal';password='synthetic-only'}).ok) 'Developer can switch personal'
+ Assert ((Invoke-FixtureHost $origin @{action='switchMode';password='wrong'}).code -eq 'PASSWORD_DENIED') 'Wrong code rejected'
+ $dev=Invoke-FixtureHost $origin @{action='switchMode';password='AdminDev'}
+ Assert ($dev.ok -and $dev.environment -eq 'development' -and $dev.developmentMode) 'Development mode'
+ $both=Invoke-FixtureHost $origin @{action='switchMode';password='AdminGit'}
+ Assert ($both.ok -and $both.environment -eq 'personal' -and $both.developmentMode) 'Combined mode'
+ $git=Invoke-FixtureHost $origin @{action='switchMode';password='AdminDev'}
+ Assert ($git.ok -and $git.environment -eq 'personal' -and !$git.developmentMode) 'GitHub only'
+ $prod=Invoke-FixtureHost $origin @{action='switchMode';password='AdminGit'}
+ Assert ($prod.ok -and $prod.environment -eq 'production' -and !$prod.developmentMode) 'Production restored'
  $ping=Invoke-FixtureHost $origin @{action='ping'};Assert ($ping.ok -and $ping.version -eq '0.9.0') ('Native ping: '+($ping|ConvertTo-Json -Compress))
  $denied=Invoke-FixtureHost 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/' @{action='ping'}
  Assert ($denied.code -eq 'ORIGIN_DENIED') 'Foreign origin rejected'

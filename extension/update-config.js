@@ -6,8 +6,10 @@ const GDH_UPDATE_CHANNELS=Object.freeze({
 });
 function gdhParseConfig(text){
  const value=JSON.parse(text.replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*/g, token=>token.startsWith('//')?'':token));
- if(!value||Object.keys(value).sort().join(',')!=='environment,role'||!Number.isInteger(value.role)||![1,2,3].includes(value.role)||!gdhAllowedEnvironments(value.role).includes(value.environment))throw Error('INVALID_CONFIG');
- return value;
+ if(!value||!['environment,role','developmentMode,environment,role'].includes(Object.keys(value).sort().join(','))||!Number.isInteger(value.role)||![1,2,3].includes(value.role)||!gdhAllowedEnvironments(value.role).includes(value.environment))throw Error('INVALID_CONFIG');
+ const developmentMode=value.developmentMode??(value.environment==='development');
+ if(typeof developmentMode!=='boolean'||(value.environment==='development'&&!developmentMode)||(value.environment==='production'&&developmentMode))throw Error('INVALID_CONFIG');
+ return {...value,developmentMode};
 }
 function gdhAllowedEnvironments(role){return role===3?['production','development','personal']:role===2?['production','development']:role===1?['production']:[];}
 async function gdhLoadUpdateConfig(){
@@ -15,7 +17,7 @@ async function gdhLoadUpdateConfig(){
  if(!response.ok)throw Error('INVALID_CONFIG');
  const config=gdhParseConfig(await response.text()),environment=config.environment;
  if(!Object.prototype.hasOwnProperty.call(GDH_UPDATE_CHANNELS,environment))throw Error('INVALID_CONFIG');
- return {role:config.role,environment,...GDH_UPDATE_CHANNELS[environment]};
+ return {role:config.role,developmentMode:config.developmentMode,environment,...GDH_UPDATE_CHANNELS[environment]};
 }
 function gdhValidateUpdateRelease(release,config){
  if(release?.draft!==false||release.prerelease!==false||!/^v\d+\.\d+\.\d+$/.test(release.tag_name||''))throw Error('INVALID_RESPONSE');
