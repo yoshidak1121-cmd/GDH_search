@@ -36,7 +36,7 @@
    const phases={preparing:'更新の準備中です…',installing:'最新版を取得・確認して入れ替えています…',reloading:'更新完了。拡張機能とGDH画面を再読み込みしています…',done:'更新が完了しました。',idle:'初回設定または更新手順を確認できます。','helper-required':'Windows更新ヘルパーの初回設定が必要です。',failed:'自動更新を完了できませんでした。下の手順で更新できます。'};
    const englishPhases={preparing:'Preparing the update…',installing:'Downloading, verifying and replacing files…',reloading:'Reloading the extension and GDH page…',done:'Update complete.',idle:'Review setup and update instructions.',
     'helper-required':'The Windows update helper needs one-time setup.',failed:'Automatic update did not finish. Use the steps below.'};
-   $('updateStatus').textContent=(english?englishPhases:phases)[state.phase]||tr('更新状況を確認しています…','Checking update status…');
+   $('updateStatus').textContent=state.phase==='failed'&&state.code==='AUTH_REQUIRED'?tr('GDHにログインしてから、再度更新してください。','Log in to GDH and try again.'):(english?englishPhases:phases)[state.phase]||tr('更新状況を確認しています…','Checking update status…');
    $('helperSetup').hidden=!['idle','helper-required','failed'].includes(state.phase);
    if(['preparing','installing','reloading'].includes(state.phase))setTimeout(poll,1000);
   }catch{$('updateStatus').textContent=tr('拡張機能を再読み込みしています。少し待って、この画面を開き直してください。','The extension is reloading. Wait a moment and reopen this page.');}

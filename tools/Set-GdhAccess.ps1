@@ -25,7 +25,7 @@ try{
     if(Test-Path -LiteralPath $accessPath){if((Get-Item -LiteralPath $accessPath).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Invalid access file'}}
     $salt=New-Object byte[] 32
     $rng=[Security.Cryptography.RandomNumberGenerator]::Create();try{$rng.GetBytes($salt)}finally{$rng.Dispose()}
-    $kdf=New-Object Security.Cryptography.Rfc2898DeriveBytes($a,$salt,300000)
+    $kdf=[Security.Cryptography.Rfc2898DeriveBytes]::new([string]$a,[byte[]]$salt,300000)
     try{$hash=$kdf.GetBytes(32)}finally{$kdf.Dispose()}
     $access=@{role=$Role;iterations=300000;salt=[Convert]::ToBase64String($salt);hash=[Convert]::ToBase64String($hash)}|ConvertTo-Json -Compress
     $raw=Get-Content -LiteralPath $configPath -Raw -Encoding UTF8

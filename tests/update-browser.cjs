@@ -14,7 +14,7 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
  try{
   let loads=0,checks=0,checkFailure=true;const otherRequests=[];
   const origin='https://global-service.fa-cnc.idc-t.melco.co.jp';
-  await context.route(/^https?:/,route=>{
+  await context.route(/^https?:/,async route=>{
    const url=new URL(route.request().url());
    if(url.href===endpoint){checks++;if(checkFailure)return route.fulfill({status:403,body:'rate limited'});assert.equal(route.request().headers().cookie,undefined);return route.fulfill({contentType:'application/json',body:JSON.stringify(release)});}
    if(url.href===origin+'/cncservice/synthetic-update'){
@@ -32,8 +32,13 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
   const frame=await viewerPromise;await frame.waitForLoadState();
   await frame.locator('.gdh-update-check').filter({hasText:'HTTP 403'}).waitFor();
   assert.equal(await frame.locator('.gdh-update-banner').count(),0);
-  assert.equal(await frame.locator('.gdh-environment-select').isVisible(),personal||development);
-  if(personal||development)assert.deepEqual(await frame.locator('.gdh-environment-select option').evaluateAll(items=>items.map(x=>x.value)),personal?['production','development','personal']:['production','development']);
+  assert.equal(await frame.locator('.gdh-developer-button').isVisible(),personal||development);
+  if(personal||development){
+   await frame.locator('.gdh-developer-button').click();
+   assert.equal(await frame.locator('.gdh-access-dialog input[type=password]').isVisible(),true);
+   assert.deepEqual(await frame.locator('.gdh-environment-select option').evaluateAll(items=>items.map(x=>x.value)),personal?['production','development','personal']:['production','development']);
+   await frame.getByRole('button',{name:'閉じる',exact:true}).click();
+  }
   await frame.locator('body').evaluate(environment=>chrome.storage.local.set({[{personal:'gdhPersonalReleaseInfo',development:'gdhDevelopmentReleaseInfo',production:'gdhInternalReleaseInfo'}[environment]]:{checkedAt:Date.now(),version:chrome.runtime.getManifest().version}}),environment);
   checkFailure=false;await frame.getByRole('button',{name:'再確認',exact:true}).click();
   await frame.locator('.gdh-update-banner').filter({hasText:'最新版があります'}).waitFor();assert.equal(checks,2);
@@ -41,22 +46,36 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
   let worker,ready=false;
   for(let attempt=0;attempt<30&&!ready;attempt++){
    worker=context.serviceWorkers().filter(item=>item.url().startsWith('chrome-extension://'+registered.id+'/')).at(-1);
-   if(worker)try{await worker.evaluate(()=>{
+   if(worker)try{await worker.evaluate(({endpoint,release,personal})=>{
+   if(!personal){
+    const realFetch=globalThis.fetch;
+    globalThis.fetch=async (url,options)=>{
+     if(url===endpoint||url===release.assets[0].browser_download_url){
+      if(options.credentials!=='include'||options.redirect!=='manual')throw Error('Expected authenticated internal fetch');
+      if(url===endpoint)return new Response(JSON.stringify(release),{headers:{'Content-Type':'application/json'}});
+      return new Response(new Uint8Array([80,75,3,4,1,2,3]),{headers:{'Content-Type':'application/zip'}});
+     }
+     return realFetch(url,options);
+    };
+   }
    chrome.runtime.connectNative=()=>{
     let receive;
     globalThis.fixtureNativeMessages=[];
-    const port={onMessage:{addListener:listener=>receive=listener},onDisconnect:{addListener(){}},disconnect(){},postMessage:message=>{globalThis.fixtureNativeMessages.push(message);}};
+    const port={onMessage:{addListener:listener=>receive=listener},onDisconnect:{addListener(){}},disconnect(){},postMessage:message=>{globalThis.fixtureNativeMessages.push(message);if(message.action==='updateBrowser')queueMicrotask(()=>receive({type:'ready'}));if(message.action==='chunk')queueMicrotask(()=>receive({type:'ack'}));}};
     globalThis.fixtureNativeReply=message=>receive(message);return port;
    };
-   });ready=true;}catch{}
+   },{endpoint,release,personal});ready=true;}catch{}
    if(!ready)await new Promise(resolve=>setTimeout(resolve,100));
   }
   assert(ready,'Registered unpacked extension worker ready');
   const guidePromise=context.waitForEvent('page');await frame.getByRole('button',{name:'はい',exact:true}).click();
   const guide=await guidePromise;await guide.waitForLoadState();
   await guide.locator('#updateStatus').filter({hasText:'取得・確認'}).waitFor();
-  const messages=await worker.evaluate(()=>globalThis.fixtureNativeMessages);
-  assert.deepEqual(messages,[{action:'update',version:next,environment}]);
+  let messages=[];
+  for(let i=0;i<100;i++){messages=await worker.evaluate(()=>globalThis.fixtureNativeMessages||[]);if(personal?messages.length:messages.some(m=>m.action==='finish'))break;await new Promise(resolve=>setTimeout(resolve,100));}
+  if(personal)assert.deepEqual(messages,[{action:'update',version:next,environment}]);
+  else{assert.deepEqual(messages[0],{action:'updateBrowser',version:next,environment,release,length:7});assert.deepEqual(Buffer.from(messages[1].data,'base64'),Buffer.from([80,75,3,4,1,2,3]));assert.deepEqual(messages[2],{action:'finish'});}
+
   assert.equal(loads,1);
   // The synthetic helper replaces only this ignored build manifest, then reports success.
   fs.writeFileSync(manifestFile,JSON.stringify({...JSON.parse(original),version:next}));

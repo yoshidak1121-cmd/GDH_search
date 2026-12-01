@@ -32,7 +32,7 @@ async function gdhReadBrowserPackage(config,version){
   const info=await gdhFetchUpdateRelease(config,controller.signal);
   if(info.version!==version)throw Error('RELEASE_CHANGED');
   const response=await fetch(info.url,gdhUpdateFetchOptions(config,controller.signal));
-  if(!response.ok||/text\/html/i.test(response.headers.get('Content-Type')||''))throw Error('AUTH_REQUIRED');
+  if(response.type==='opaqueredirect'||!response.ok||/text\/html/i.test(response.headers.get('Content-Type')||''))throw Error('AUTH_REQUIRED');
   const max=100*1024*1024;
   if(Number(response.headers.get('Content-Length'))>max||!response.body)throw Error('PACKAGE_TOO_LARGE');
   const reader=response.body.getReader(),chunks=[];let length=0;

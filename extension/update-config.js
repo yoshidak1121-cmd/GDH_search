@@ -27,10 +27,11 @@ function gdhValidateUpdateRelease(release,config){
 }
 
 function gdhUpdateFetchOptions(config,signal){
- return {credentials:config.environment==='personal'?'omit':'include',redirect:config.environment==='personal'?'follow':'error',cache:'no-store',signal};
+ return {credentials:config.environment==='personal'?'omit':'include',redirect:config.environment==='personal'?'follow':'manual',cache:'no-store',signal};
 }
 async function gdhFetchUpdateRelease(config,signal){
  const response=await fetch(config.endpoint,{...gdhUpdateFetchOptions(config,signal),headers:{Accept:'application/json'}});
+ if(response.type==='opaqueredirect'||response.status===401)throw Error('AUTH_REQUIRED');
  if(!response.ok)throw Error('HTTP '+response.status);
  const type=response.headers.get('Content-Type')||'';
  if(/text\/html/i.test(type))throw Error('AUTH_REQUIRED');

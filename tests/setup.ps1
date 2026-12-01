@@ -106,10 +106,15 @@ try {
  @{name='GDH 機械情報 拡張検索';version='0.9.0'} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $target 'manifest.json') -Encoding UTF8
  $release.assets[0].sha256=(Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
  $script:setupCalls=0
- function Invoke-RestMethod { param($Uri,$TimeoutSec,$Headers);Assert ($Uri -eq 'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json') 'Pinned release source';return ($script:release | ConvertTo-Json -Depth 10) }
- function Invoke-WebRequest { param([switch]$UseBasicParsing,$TimeoutSec,$Uri,$OutFile);if($Uri.EndsWith('.zip')){Copy-Item -LiteralPath $script:fixtureZip -Destination $OutFile}else{Set-Content -LiteralPath $OutFile -Value $script:fixtureHash -Encoding ASCII} }
+ $browserDir=Join-Path ([IO.Path]::GetTempPath()) ('GDH-BrowserUpdate-'+[guid]::NewGuid().ToString('N'))
+ New-Item -ItemType Directory -Path $browserDir | Out-Null
+ $release|ConvertTo-Json -Depth 10|Set-Content -LiteralPath (Join-Path $browserDir 'release.json') -Encoding UTF8
+ Copy-Item -LiteralPath $zip -Destination (Join-Path $browserDir 'package.zip')
+ function Invoke-RestMethod { throw 'Internal update must not use PowerShell network' }
+ function Invoke-WebRequest { throw 'Internal update must not use PowerShell network' }
  function powershell.exe { param([switch]$NoLogo,[switch]$NoProfile,$ExecutionPolicy,$File);Assert (Test-Path -LiteralPath $File) 'Verified setup file';$script:setupCalls++;$global:LASTEXITCODE=0 }
- . (Join-Path $root 'installer\Update.ps1')
+ . (Join-Path $root 'installer\Update.ps1') -BrowserPackageDir $browserDir
+ Remove-Item -LiteralPath $browserDir -Recurse -Force
  Assert ($script:setupCalls -eq 1) 'Verified update invokes setup exactly once'
  Assert (!(Test-Path -LiteralPath $work)) 'Update temporary files removed'
  Write-Host 'PASS: Windows browser selection, first/update placement, backup, stale cleanup, unrelated-target refusal, updater assets/checksum/ZIP rejection; no browser/profile/registry writes'
