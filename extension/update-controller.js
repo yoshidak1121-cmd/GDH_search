@@ -20,8 +20,8 @@ function gdhNativeRequest(message,onProgress,bytes){
   function finish(result,error){if(settled)return;settled=true;clearTimeout(timer);if(gdhUpdatePort===port)gdhUpdatePort=null;try{port?.disconnect();}catch{}error?reject(Error(error)):resolve(result);}
   try{
    port=chrome.runtime.connectNative(GDH_NATIVE_HOST);gdhUpdatePort=port;
-   port.onMessage.addListener(result=>{if(result?.type==='progress'){onProgress?.();return;}if(bytes&&(result?.type==='ready'||result?.type==='ack')){try{sendChunk(port);}catch{finish(null,'UPDATE_FAILED');}return;}finish(result);});
-   port.onDisconnect.addListener(()=>{const error=chrome.runtime.lastError;finish(null,error?'HELPER_REQUIRED':'UPDATE_FAILED');});
+   port.onMessage.addListener(result=>{if(result?.type==='progress'){onProgress?.();return;}if(bytes&&(result?.type==='ready'||result?.type==='ack')){try{sendChunk(port);}catch{finish(null,'HELPER_TRANSFER');}return;}finish(result);});
+   port.onDisconnect.addListener(()=>{const error=chrome.runtime.lastError;finish(null,error?'HELPER_REQUIRED':'HELPER_DISCONNECTED');});
    port.postMessage(message);
   }catch{finish(null,'HELPER_REQUIRED');}
  });
@@ -31,12 +31,12 @@ async function gdhReadBrowserPackage(config,version){
  try{
   const info=await gdhFetchUpdateRelease(config,controller.signal);
   if(info.version!==version)throw Error('RELEASE_CHANGED');
-  const response=await fetch(info.url,gdhUpdateFetchOptions(config,controller.signal));
-  if(response.type==='opaqueredirect'||!response.ok||/text\/html/i.test(response.headers.get('Content-Type')||''))throw Error('AUTH_REQUIRED');
+  const response=await gdhFetchResource(info.url,config,controller.signal,'PACKAGE');
+  if(/text\/html/i.test(response.headers.get('Content-Type')||''))throw Error('PACKAGE_HTML');
   const max=100*1024*1024;
-  if(Number(response.headers.get('Content-Length'))>max||!response.body)throw Error('PACKAGE_TOO_LARGE');
+  if(Number(response.headers.get('Content-Length'))>max)throw Error('PACKAGE_TOO_LARGE');if(!response.body)throw Error('PACKAGE_NO_BODY');
   const reader=response.body.getReader(),chunks=[];let length=0;
-  try{for(;;){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>max)throw Error('PACKAGE_TOO_LARGE');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}
+  try{for(;;){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>max)throw Error('PACKAGE_TOO_LARGE');chunks.push(value);}}catch(error){throw Error(controller.signal.aborted?'PACKAGE_TIMEOUT':error.message==='PACKAGE_TOO_LARGE'?'PACKAGE_TOO_LARGE':'PACKAGE_READ_FAILED');}finally{await reader.cancel().catch(()=>{});}
   if(length<4)throw Error('INVALID_PACKAGE');
   const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
   if(bytes[0]!==80||bytes[1]!==75)throw Error('INVALID_PACKAGE');
@@ -82,7 +82,7 @@ async function gdhApplyPendingUpdateOnce(){
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
  if(!gdhUpdateClient(sender)||!['GDH_UPDATE_START','GDH_UPDATE_STATUS','GDH_UPDATE_PING','GDH_UPDATE_MANAGER','GDH_UPDATE_SWITCH_ENVIRONMENT'].includes(message?.type))return;
  (async()=>{
-  if(message.type==='GDH_UPDATE_STATUS')return {...gdhUpdateState,currentVersion:chrome.runtime.getManifest().version};
+  if(message.type==='GDH_UPDATE_STATUS'){const last=(await chrome.storage.local.get('gdhLastUpdateFailure')).gdhLastUpdateFailure;return {...gdhUpdateState,currentVersion:chrome.runtime.getManifest().version,lastFailure:last};}
   if(message.type==='GDH_UPDATE_MANAGER'){
    if(!['Edge','Chrome'].includes(message.browser))return {ok:false};
    await chrome.tabs.create({url:message.browser==='Edge'?'edge://extensions/':'chrome://extensions/'});return {ok:true};
@@ -101,7 +101,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   const different=targetVersion.findIndex((value,index)=>value!==currentVersion[index]);
   if(different<0||targetVersion[different]<currentVersion[different])return {ok:false,code:'UP_TO_DATE'};
   if(gdhUpdatePort||['preparing','installing','reloading'].includes(gdhUpdateState.phase)||typeof liveBusy!=='undefined'&&liveBusy)return {ok:false,code:'BUSY'};
-  gdhUpdateState={phase:'preparing',version:message.version};
+  gdhUpdateState={phase:'preparing',version:message.version};await chrome.storage.local.remove('gdhLastUpdateFailure');
   const tabs=await chrome.tabs.query({url:['https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/*','https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/*']});
   const eligible=tabs.filter(tab=>tab.id===message.tabId),targets=[];
   for(const tab of eligible){try{const result=await gdhUpdateWait(chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>true}));if(typeof result[0]?.documentId==='string')targets.push({tabId:tab.id,documentId:result[0].documentId});}catch{}}
@@ -117,7 +117,8 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
    chrome.runtime.reload();
   }).catch(async error=>{
    await chrome.storage.local.remove('gdhUpdatePending');
-   gdhUpdateState={phase:error.message==='HELPER_REQUIRED'?'helper-required':'failed',code:['HELPER_REQUIRED','UPDATE_TIMEOUT','AUTH_REQUIRED','RELEASE_CHANGED','ENVIRONMENT_CHANGED'].includes(error.message)?error.message:'UPDATE_FAILED'};
+   gdhUpdateState={phase:error.message==='HELPER_REQUIRED'?'helper-required':'failed',code:gdhDiagnosticCode(error),environment:message.environment,version:message.version};
+   await chrome.storage.local.set({gdhLastUpdateFailure:{code:gdhUpdateState.code,environment:message.environment,version:message.version,at:Date.now()}});
   });
   return {ok:true};
  })().then(value=>{try{respond(value);}catch{}},()=>{if(gdhUpdateState.phase==='preparing')gdhUpdateState={phase:'failed',code:'UPDATE_FAILED'};try{respond({ok:false,code:'UPDATE_FAILED'});}catch{}});
