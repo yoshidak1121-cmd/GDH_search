@@ -116,7 +116,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
    await chrome.tabs.create({url:message.browser==='Edge'?'edge://extensions/':'chrome://extensions/'});return {ok:true};
   }
   if(message.type==='GDH_UPDATE_SWITCH_ENVIRONMENT'){
-   if(gdhUpdatePort||['preparing','installing','reloading'].includes(gdhUpdateState.phase)||typeof liveBusy!=='undefined'&&liveBusy)return {ok:false,code:'BUSY'};
+   if(gdhManualTransfer||gdhManualBusy())return {ok:false,code:'BUSY'};
    if(!['AdminDev','AdminGit'].includes(message.password))return {ok:false,code:'INVALID_REQUEST'};
    try{const result=await gdhNativeRequest({action:'switchMode',password:message.password});if(result?.ok&&message.password==='AdminDev'){await chrome.storage.local.set({gdhDeveloperModeChanged:Date.now()});await chrome.tabs.create({url:result.developmentMode?'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/home':'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/home'});}return result;}catch{return {ok:false,code:'HELPER_REQUIRED'};}
   }
@@ -128,7 +128,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   const targetVersion=message.version.split('.').map(Number),currentVersion=chrome.runtime.getManifest().version.split('.').map(Number);
   const different=targetVersion.findIndex((value,index)=>value!==currentVersion[index]);
   if(different<0||targetVersion[different]<currentVersion[different])return {ok:false,code:'UP_TO_DATE'};
-  if(gdhUpdatePort||['preparing','installing','reloading'].includes(gdhUpdateState.phase)||typeof liveBusy!=='undefined'&&liveBusy)return {ok:false,code:'BUSY'};
+  if(gdhManualTransfer||gdhManualBusy())return {ok:false,code:'BUSY'};
   gdhUpdateState={phase:'preparing',version:message.version};await chrome.storage.local.remove('gdhLastUpdateFailure');
   const tabs=await chrome.tabs.query({url:['https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/*','https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/*']});
   const eligible=tabs.filter(tab=>tab.id===message.tabId),targets=[];

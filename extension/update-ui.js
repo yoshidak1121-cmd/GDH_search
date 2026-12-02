@@ -9,7 +9,9 @@
  const panel=document.createElement('section');panel.className='gdh-update-check';
  const status=document.createElement('p');status.setAttribute('role','status');
  const retry=document.createElement('button');retry.type='button';
- const manual=document.createElement('a');manual.href=chrome.runtime.getURL('update.html');manual.target='_blank';manual.rel='noopener';
+ const manual=document.createElement('button');manual.type='button';manual.hidden=true;
+ async function sourceTab(){let tab=await chrome.tabs.getCurrent();if(!tab)[tab]=await chrome.tabs.query({active:true,currentWindow:true});if(location.pathname==='/viewer.html'){const source=await chrome.runtime.sendMessage({type:'GDH_VIEWER_CONTEXT'});tab=source?.ok?{id:source.sourceTabId}:null;}return tab?.id;}
+ manual.addEventListener('click',async()=>{let id;try{id=await sourceTab();}catch{}await chrome.tabs.create({url:chrome.runtime.getURL('update.html?manual=1&lang='+(document.documentElement.lang==='en'?'en':'ja')+'&sourceTab='+encodeURIComponent(id||''))});});
  const developerButton=document.createElement('button');developerButton.type='button';developerButton.className='gdh-developer-button';developerButton.hidden=true;
  const switchStatus=document.createElement('span');switchStatus.setAttribute('role','status');
  const dialog=document.createElement('dialog');dialog.className='gdh-access-dialog';
@@ -37,16 +39,16 @@
  });
  password.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();confirm.click();}});
  const diagnostic=document.createElement('details');diagnostic.className='gdh-update-diagnostic';diagnostic.hidden=true;const diagnosticSummary=document.createElement('summary'),diagnosticBody=document.createElement('div');diagnostic.append(diagnosticSummary,diagnosticBody);
- panel.append(status,retry,manual,developerButton,switchStatus,diagnostic);document.body.append(panel);
+ const statusLine=document.createElement('div');statusLine.className='gdh-update-status-line';statusLine.append(status,diagnostic);panel.append(statusLine,retry,manual,developerButton,switchStatus);document.body.append(panel);
  let state='checking',detail='';
  function show(){
   const labels={checking:tr('最新版を確認中…','Checking for updates…'),current:tr('最新版です。','Up to date.'),available:tr('最新版があります。','Update available.'),failed:tr('更新確認に失敗しました。','Update check failed.')};
-  status.textContent=(config?.developmentMode?tr('開発環境 · ','Development · '):'')+(config?.environment==='personal'?'GitHub · ':'')+'v'+current+' · '+labels[state]+(detail?' ('+detail.replace(/^(METADATA|PACKAGE)_HTTP_/, '$1 HTTP ')+')':'');
-  diagnosticSummary.textContent=tr('更新エラーの詳細','Update error details');diagnostic.hidden=!detail;
+  status.textContent=(config?.developmentMode?tr('開発環境 · ','Development · '):'')+(config?.environment==='personal'?'GitHub · ':'')+'v'+current+' · '+labels[state];
+  diagnosticSummary.textContent=tr('詳細','Details');diagnostic.hidden=!detail;
   if(typeof gdhRenderUpdateDiagnostic==='function')gdhRenderUpdateDiagnostic(diagnosticBody,detail,config,'check',current,document.documentElement.lang==='en',latest);else if(detail)diagnosticBody.textContent=detail;
   if(!detail)diagnostic.open=false;
-  retry.textContent=tr('再確認','Check again');retry.disabled=busy;
-  manual.textContent=tr('更新・設定','Updates and setup');
+  retry.textContent=state==='failed'?tr('リトライ','Retry'):tr('更新','Update');retry.disabled=busy;retry.hidden=state==='available';
+  manual.textContent=tr('手動更新','Manual update');manual.hidden=state!=='failed'&&!detail;
   document.querySelectorAll('[data-developer-only]').forEach(element=>{element.hidden=!(config?.developmentMode&&config.role>=2);});
   developerButton.hidden=false;developerButton.disabled=busy||!config;developerButton.textContent=[config?.developmentMode?tr('開発環境モード','Development mode'):'',config?.environment==='personal'?tr('GitHubモード','GitHub mode'):''].filter(Boolean).join(' + ')||tr('開発者用','Developer');
  }
@@ -57,16 +59,15 @@
   const text=document.createElement('p');text.textContent=tr('最新版があります。バージョンアップしますか？','A newer version is available. Update now?')+' '+current+' → '+latest;
   const note=document.createElement('p');note.className='gdh-update-note';note.textContent=tr('更新後、このGDH画面を自動で再読み込みします。','This GDH page will reload automatically after updating.');
   const actions=document.createElement('div');actions.className='gdh-update-actions';
-  const yes=document.createElement('button');yes.type='button';yes.textContent=tr('はい','Yes');yes.addEventListener('click',async()=>{
+  const yes=document.createElement('button');yes.type='button';yes.textContent=tr('更新','Update');yes.addEventListener('click',async()=>{
    yes.disabled=true;
    try{
-    let tab=await chrome.tabs.getCurrent();if(!tab)[tab]=await chrome.tabs.query({active:true,currentWindow:true});
-    if(location.pathname==='/viewer.html'){const source=await chrome.runtime.sendMessage({type:'GDH_VIEWER_CONTEXT'});tab=source?.ok?{id:source.sourceTabId}:null;}
-    const result=await chrome.runtime.sendMessage({type:'GDH_UPDATE_START',confirmed:true,version:latest,environment:config.environment,language:document.documentElement.lang==='en'?'en':'ja',tabId:tab?.id});
+    const tabId=await sourceTab();
+    const result=await chrome.runtime.sendMessage({type:'GDH_UPDATE_START',confirmed:true,version:latest,environment:config.environment,language:document.documentElement.lang==='en'?'en':'ja',tabId});
     if(!result?.ok){detail=gdhDiagnosticCode(result?.code);text.textContent=gdhDiagnosticText(detail,document.documentElement.lang==='en');yes.disabled=false;show();}
    }catch{text.textContent=tr('更新案内を開き直してください。','Reopen the update guide.');yes.disabled=false;}
   });
-  const no=document.createElement('button');no.type='button';no.className='secondary';no.textContent=tr('後で','Later');no.addEventListener('click',()=>{banner.remove();banner=null;latest=null;});
+  const no=document.createElement('button');no.type='button';no.className='secondary';no.textContent=tr('後で','Later');no.addEventListener('click',()=>{banner.remove();banner=null;latest=null;state='current';show();});
   actions.append(yes,no);banner.append(text,note,actions);document.body.prepend(banner);
  }
  async function check(force=false){
