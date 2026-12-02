@@ -17,9 +17,9 @@
  }
 
  let diagnosticConfig=null;gdhLoadUpdateConfig().then(value=>{diagnosticConfig=value;}).catch(()=>{});
- function showDiagnostic(code,stage='install',target,environment){const config=environment&&GDH_UPDATE_CHANNELS[environment]?{environment,...GDH_UPDATE_CHANNELS[environment]}:diagnosticConfig;gdhRenderUpdateDiagnostic($('updateDiagnostic'),code,config,stage,chrome.runtime.getManifest().version,english,target);}
+ function showDiagnostic(code,stage='install',target,environment){const panel=$('updateDiagnosticPanel');panel.hidden=!code;if(!code)panel.open=false;$('updateDiagnosticSummary').textContent=tr('更新エラーの詳細','Update error details');const config=environment&&GDH_UPDATE_CHANNELS[environment]?{environment,...GDH_UPDATE_CHANNELS[environment]}:diagnosticConfig;gdhRenderUpdateDiagnostic($('updateDiagnostic'),code,config,stage,chrome.runtime.getManifest().version,english,target);}
  const manual=$('manualSetupDownload');
- manual.addEventListener('click',async event=>{event.preventDefault();try{const config=await gdhLoadUpdateConfig();const release=await gdhFetchUpdateRelease(config);location.href=release.url;}catch(error){$('helperStatus').textContent=gdhDiagnosticText(error,english);showDiagnostic(gdhDiagnosticCode(error),'manual-check');}});
+ manual.addEventListener('click',async event=>{event.preventDefault();try{const config=await gdhLoadUpdateConfig();const release=await gdhFetchUpdateRelease(config);location.href=release.url;}catch(error){$('helperStatus').textContent=tr('更新ファイルを取得できません。','Cannot obtain the update package.')+' ('+gdhDiagnosticCode(error)+')';showDiagnostic(gdhDiagnosticCode(error),'manual-check');}});
 
  $('browserHelp').href=edge?'https://support.microsoft.com/ja-jp/edge/add-turn-off-or-remove-extensions-in-microsoft-edge':'https://support.google.com/chrome_webstore/answer/2664769?hl=ja';
  $('registrationStep').textContent=english?(browser+': keep Developer mode enabled and reload this extension. For a first installation, choose Load unpacked.'):edge?'Edgeの「開発者モード」をオンにし、本ツールの ↻ を押します。初回は「展開して読み込み」です。':'Chromeの「デベロッパーモード」をオンにし、本ツールの ↻ を押します。初回は「パッケージ化されていない拡張機能を読み込む」です。';
@@ -40,7 +40,7 @@
     'helper-required':'The Windows update helper needs one-time setup.',failed:'Automatic update did not finish. Use the steps below.'};
    $('updateStatus').textContent=state.phase==='failed'&&state.code==='AUTH_REQUIRED'?tr('GDHにログインしてから、再度更新してください。','Log in to GDH and try again.'):(english?englishPhases:phases)[state.phase]||tr('更新状況を確認しています…','Checking update status…');
    const failure=['failed','helper-required'].includes(state.phase)?state:state.phase==='idle'?state.lastFailure:null;
-   if(failure?.code){showDiagnostic(failure.code,'install',failure.version,failure.environment);$('updateStatus').textContent=gdhDiagnosticText(failure.code,english);}else showDiagnostic(null);
+   if(failure?.code){showDiagnostic(failure.code,'install',failure.version,failure.environment);$('updateStatus').textContent=tr('自動更新に失敗しました。','Automatic update failed.')+' ('+gdhDiagnosticCode(failure.code)+')';}else showDiagnostic(null);
    $('helperSetup').hidden=!['idle','helper-required','failed'].includes(state.phase);
    if(['preparing','installing','reloading'].includes(state.phase))setTimeout(poll,1000);
   }catch{$('updateStatus').textContent=tr('拡張機能を再読み込みしています。少し待って、この画面を開き直してください。','The extension is reloading. Wait a moment and reopen this page.');}

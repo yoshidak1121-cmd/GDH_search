@@ -44,7 +44,7 @@
   status.textContent=(config?.developmentMode?tr('開発環境 · ','Development · '):'')+(config?.environment==='personal'?'GitHub · ':'')+'v'+current+' · '+labels[state]+(detail?' ('+detail.replace(/^(METADATA|PACKAGE)_HTTP_/, '$1 HTTP ')+')':'');
   diagnosticSummary.textContent=tr('更新エラーの詳細','Update error details');diagnostic.hidden=!detail;
   if(typeof gdhRenderUpdateDiagnostic==='function')gdhRenderUpdateDiagnostic(diagnosticBody,detail,config,'check',current,document.documentElement.lang==='en',latest);else if(detail)diagnosticBody.textContent=detail;
-  if(detail)diagnostic.open=true;
+  if(!detail)diagnostic.open=false;
   retry.textContent=tr('再確認','Check again');retry.disabled=busy;
   manual.textContent=tr('更新・設定','Updates and setup');
   document.querySelectorAll('[data-developer-only]').forEach(element=>{element.hidden=!(config?.developmentMode&&config.role>=2);});
