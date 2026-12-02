@@ -12,6 +12,7 @@ function T([string]$Japanese, [string]$English) { if ($Language -eq 'ja') { retu
 $createdFolders = New-Object 'System.Collections.Generic.List[string]'
 $filesPlaced = $false
 $backupMoved = $false
+$diagnosticStage='SETUP_PACKAGE'
 $rolledBack = $false
 try {
     $source = Join-Path $PSScriptRoot 'GDH_Search_Extension'
@@ -45,6 +46,7 @@ try {
     $stage = Join-Path $base ('Staging-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $stage | Out-Null
     $createdFolders.Add($stage)
+    $diagnosticStage='SETUP_STAGE'
     Get-ChildItem -LiteralPath $source -Force | Copy-Item -Destination $stage -Recurse -Force
     $stagedManifest = Get-Content -LiteralPath (Join-Path $stage 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($stagedManifest.version -ne $manifest.version) { throw (T '配置ファイルの確認に失敗しました。' 'Verification of the staged files failed.') }
@@ -69,11 +71,13 @@ try {
         $existing = Get-Content -LiteralPath $existingManifest -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($existing.name -ne $manifest.name) { throw (T '既存の保存先が別の拡張機能です。配置を中止しました。' 'The existing folder belongs to another extension. Setup stopped.') }
         $backup = Join-Path $base ('Backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8))
+        $diagnosticStage='SETUP_BACKUP'
         Move-Item -LiteralPath $target -Destination $backup
         $backupMoved = $true
         $createdFolders.Add($backup)
     }
     try {
+        $diagnosticStage='SETUP_REPLACE'
         Move-Item -LiteralPath $stage -Destination $target
         $filesPlaced = $true
         $createdFolders.Add($target)
@@ -85,11 +89,13 @@ try {
     foreach ($name in @('Update.bat','Update.ps1','NativeHost.cs','NativeHost.ps1')) {
         $launcher = Join-Path $base $name
         if ((Test-Path -LiteralPath $launcher) -and ((Get-Item -LiteralPath $launcher).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Updater path must not be a link' }
+        $diagnosticStage='SETUP_HELPER_FILES'
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $launcher -Force
     }
     Write-Host (T "GDH v$($manifest.version)：配置完了" "GDH v$($manifest.version): files ready") -ForegroundColor Green
     if ($PrepareOnly) { exit 0 }
     . (Join-Path $base 'NativeHost.ps1')
+    $diagnosticStage='SETUP_HELPER_REGISTER'
     $null = Install-GdhNativeHost -Base $base -ExtensionPath $target
     if($AutomatedUpdate){exit 0}
     Write-Host (T '自動更新ヘルパーの登録が完了しました。' 'Automatic update helper registered.')
@@ -109,6 +115,7 @@ try {
     Read-Host (T 'Enterで終了' 'Enter to close') | Out-Null
     exit 0
 } catch {
+    if($AutomatedUpdate){Write-Output ('GDH_DIAG:NATIVE_'+$diagnosticStage)}
     Write-Host (T "更新できませんでした：$($_.Exception.Message)" "Update failed: $($_.Exception.Message)") -ForegroundColor Red
     exit 1
 }

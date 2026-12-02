@@ -64,7 +64,7 @@ async function gdhApplyPendingUpdateOnce(){
  gdhUpdateState={phase:'reloading',version:pending.version};
  await chrome.storage.local.remove('gdhUpdatePending');
  const current=chrome.runtime.getManifest().version;
- if(current!==pending.version||Date.now()-pending.createdAt>300000){gdhUpdateState={phase:'failed',code:'APPLY_FAILED'};return;}
+ if(current!==pending.version||Date.now()-pending.createdAt>300000){gdhUpdateState={phase:'failed',code:'APPLY_FAILED',version:pending.version};await chrome.storage.local.set({gdhLastUpdateFailure:{code:'APPLY_FAILED',version:pending.version,at:Date.now()}});return;}
  const tabs=await chrome.tabs.query({url:['https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/*','https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/*']});let reloaded=0;
  for(const target of pending.targets||[]){
   if(!tabs.some(tab=>tab.id===target.tabId))continue;

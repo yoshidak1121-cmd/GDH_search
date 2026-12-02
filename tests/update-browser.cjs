@@ -32,6 +32,8 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
   const viewerPromise=context.waitForEvent('page');await host.locator('#gdh-search-extension-button').click();
   const frame=await viewerPromise;await frame.waitForLoadState();
   await frame.locator('.gdh-update-check').filter({hasText:'HTTP 403'}).waitFor();
+  await frame.locator('.gdh-update-diagnostic pre').filter({hasText:'METADATA_HTTP_403'}).waitFor();
+  assert.equal(await frame.locator('.gdh-update-diagnostic a').getAttribute('href'),endpoint);
   assert.equal(await frame.locator('.gdh-update-banner').count(),0);
   assert.equal(await frame.locator('.gdh-developer-button').isVisible(),true);
   await frame.locator('.gdh-developer-button').click();
