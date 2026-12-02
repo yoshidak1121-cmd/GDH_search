@@ -108,7 +108,7 @@ public class GdhNativeHost {
             string version=request.ContainsKey("version")?request["version"] as string:null;
             if((action!="update"&&action!="updateBrowser")||!(environment=="production"||environment=="development"||environment=="personal")||version==null||!Regex.IsMatch(version,@"\A[0-9]+\.[0-9]+\.[0-9]+\z")){Fail("INVALID_REQUEST");return 1;}
             if((action=="updateBrowser")!=(environment!="personal")){Fail("INVALID_REQUEST");return 1;}
-            if(action=="updateBrowser")browserDir=ReceiveBrowserPackage(input,request);
+            if(action=="updateBrowser"){try{browserDir=ReceiveBrowserPackage(input,request);}catch{Fail("HELPER_TRANSFER");return 1;}}
             string script=Path.Combine(Root,"Update.ps1");
             if(!File.Exists(script)){Fail("HELPER_MISSING");return 1;}
             var start=new ProcessStartInfo();
@@ -117,7 +117,8 @@ public class GdhNativeHost {
             if(browserDir!=null)start.Arguments+=" -BrowserPackageDir \""+browserDir+"\"";
             start.UseShellExecute=false;start.CreateNoWindow=true;start.RedirectStandardOutput=true;start.RedirectStandardError=true;
             using(var process=Process.Start(start)){
-                process.OutputDataReceived+=(s,e)=>{};process.ErrorDataReceived+=(s,e)=>{};
+                string diagnostic=null;
+                process.OutputDataReceived+=(s,e)=>{if(e.Data!=null&&Regex.IsMatch(e.Data,@"\AGDH_DIAG:NATIVE_[A-Z0-9_]{1,60}\z")){string next=e.Data.Substring(9);if(diagnostic==null||next!="NATIVE_SETUP")diagnostic=next;}};process.ErrorDataReceived+=(s,e)=>{};
                 process.BeginOutputReadLine();process.BeginErrorReadLine();
                 var watch=Stopwatch.StartNew();
                 while(!process.WaitForExit(1000)){
@@ -130,9 +131,10 @@ public class GdhNativeHost {
                     if(((int)watch.Elapsed.TotalSeconds)%5==0)Send(new {type="progress",phase="installing"});
                 }
                 process.WaitForExit();
-                if(process.ExitCode!=0||InstalledVersion()!=version){Fail("UPDATE_FAILED");return 1;}
+                if(process.ExitCode!=0){Fail(diagnostic??"UPDATE_FAILED");return 1;}
+                if(InstalledVersion()!=version){Fail("NATIVE_INSTALLED_VERSION");return 1;}
             }
             Send(new {ok=true,version=version});return 0;
-        }catch(Exception error){Fail("HELPER_"+error.GetType().Name);return 1;}finally{if(browserDir!=null)try{Directory.Delete(browserDir,true);}catch{}}
+        }catch(UnauthorizedAccessException){Fail("NATIVE_ACCESS_DENIED");return 1;}catch(System.ComponentModel.Win32Exception){Fail("NATIVE_PROCESS_START");return 1;}catch(IOException){Fail("NATIVE_HELPER_IO");return 1;}catch(Exception){Fail("UPDATE_FAILED");return 1;}finally{if(browserDir!=null)try{Directory.Delete(browserDir,true);}catch{}}
     }
 }

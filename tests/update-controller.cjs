@@ -11,6 +11,8 @@ function fixture({store={},version='1.20.0',changedDocument=false}={}){
   port={onMessage:{addListener:fn=>messageListener=fn},onDisconnect:{addListener:fn=>disconnectListener=fn},postMessage:message=>native.push(message),disconnect(){},reply:message=>messageListener(message),error:()=>{chrome.runtime.lastError={message:'synthetic missing host'};disconnectListener();delete chrome.runtime.lastError;}};return port;
  }},storage:{local:{get:async key=>({[key]:store[key]}),set:async values=>Object.assign(store,values),remove:async key=>{delete store[key];}}},tabs:{query:async()=>[{id:1},{id:2}],create:async options=>{events.push(['create',options.url]);return {id:3};},get:async()=>({url:url('update.html')}),reload:async tabId=>events.push(['tabs.reload',tabId]),update:async(tabId,options)=>events.push(['tabs.update',tabId,options.url])},scripting:{executeScript:async options=>{events.push(['document',options.target]);return [{documentId:changedDocument?'new-document':'original-document'}];}}};
  const context=vm.createContext({chrome,URL,Date,setTimeout,clearTimeout,console,liveBusy,gdhLoadUpdateConfig:async()=>({environment:'personal'})});
+ vm.runInContext(fs.readFileSync('extension/update-config.js','utf8'),context);
+ vm.runInContext("gdhLoadUpdateConfig=async()=>({environment:'personal'})",context);
  vm.runInContext(fs.readFileSync('extension/update-controller.js','utf8'),context);
  const sender={id,url:url('popup.html')};
  const send=(message,from=sender)=>new Promise(resolve=>{const asyncResponse=listener(message,from,resolve);if(!asyncResponse)resolve(undefined);});

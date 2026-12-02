@@ -84,8 +84,8 @@ exit 0
  $updated=Invoke-FixtureHost $origin @{action='update';environment='personal';version='1.0.1'}
  Assert ((Invoke-FixtureHost $origin @{action='updateBrowser';environment='production';version='1.0.2';release=@{tag_name='v1.0.2'};length=7} 0 ([byte[]]@(80,75,3,4,1,2,3))).ok) 'Browser package transfer'
  Assert ($updated.ok -and $updated.version -eq '1.0.1') 'Verified child update and clean protocol'
- 'exit 1'|Set-Content -LiteralPath (Join-Path $testRoot 'Update.ps1') -Encoding UTF8
- Assert ((Invoke-FixtureHost $origin @{action='update';environment='personal';version='1.0.3'}).code -eq 'UPDATE_FAILED') 'Child failure surfaced'
+ "Write-Output 'GDH_DIAG:NATIVE_SHA256_MISMATCH'; exit 1"|Set-Content -LiteralPath (Join-Path $testRoot 'Update.ps1') -Encoding UTF8
+ Assert ((Invoke-FixtureHost $origin @{action='update';environment='personal';version='1.0.3'}).code -eq 'NATIVE_SHA256_MISMATCH') 'Structured child failure surfaced'
  Write-Host 'PASS: native executable framing, Chromium path ID, HKCU host registration, origin/action/size/argument guards, silent verified child update, child-log isolation and failure'
 }finally{
  foreach($key in $createdRegistry){Remove-Item -LiteralPath $key -Force}

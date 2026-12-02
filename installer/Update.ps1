@@ -51,21 +51,27 @@ function Test-GdhPackage([string]$PackagePath, [string]$ChecksumText, [string]$N
 if ($LibraryOnly) { return }
 $work = $null
 $updateLock = $null
+$stage = 'FOLDER'
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Write-Host 'GDH Update...'
     $base = Join-Path $env:LOCALAPPDATA 'GDH_Search'
     if(!(Test-Path -LiteralPath $base)){New-Item -ItemType Directory -Path $base | Out-Null}
     if((Get-Item -LiteralPath $base).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Update folder must not be a link'}
+    $stage = 'LOCK'
     $updateLock=[IO.File]::Open((Join-Path $base 'update.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+    $stage = 'CONFIG'
     $configPath = Join-Path $base 'Extension\gdh-config.jsonc'
     $config = Read-GdhUpdateConfig $configPath
+    $stage = 'ENVIRONMENT'
     if ($ExpectedEnvironment -and $config.environment -cne $ExpectedEnvironment) { throw 'Update environment changed; check again' }
     $channel = Get-GdhUpdateChannel $config.environment
     if ($channel.Name -eq 'personal') {
         if ($BrowserPackageDir) { throw 'Unexpected browser package' }
+        $stage = 'METADATA'
         $release = Invoke-RestMethod -Uri $channel.Endpoint -TimeoutSec 30 -Headers @{ Accept='application/json'; 'User-Agent'='GDH-Search-Updater' }
     } else {
+        $stage = 'TRANSFER'
         if (!$BrowserPackageDir) { throw 'Open GDH in the logged-in browser and use the update button' }
         $dir = [IO.Path]::GetFullPath($BrowserPackageDir)
         $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
@@ -74,33 +80,73 @@ try {
             $item = Get-Item -LiteralPath (Join-Path $dir $name)
             if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid browser package' }
         }
+        $stage = 'METADATA'
         $release = Get-Content -LiteralPath (Join-Path $dir 'release.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     }
     if ($release -is [string]) { $release = $release | ConvertFrom-Json }
+    $stage = 'METADATA'
     $plan = Get-GdhReleasePlan $release $channel
+    $stage = 'VERSION'
     if($ExpectedVersion -and $plan.Version -ne $ExpectedVersion){throw 'Release changed; check again'}
     $base = Join-Path $env:LOCALAPPDATA 'GDH_Search'
+    $stage = 'INSTALLED_VERSION'
     $current = Join-Path $base 'Extension\manifest.json'
     if (Test-Path -LiteralPath $current) {
         $installed = Get-Content -LiteralPath $current -Raw -Encoding UTF8 | ConvertFrom-Json
         if ([version]$installed.version -ge [version]$plan.Version) { Write-Host "v$($installed.version): latest"; if(!$Silent){Read-Host 'Enter' | Out-Null}; exit 0 }
     }
+    $stage = 'TEMP'
     $work = Join-Path ([IO.Path]::GetTempPath()) ('GDH-Update-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
     $packagePath = Join-Path $work $plan.Package
+    $stage = 'DOWNLOAD'
     if ($channel.Name -eq 'personal') { Invoke-WebRequest -UseBasicParsing -TimeoutSec 90 -Uri $plan.Url -OutFile $packagePath }
     else { Copy-Item -LiteralPath (Join-Path $dir 'package.zip') -Destination $packagePath }
+    $stage = 'VERIFY'
     Test-GdhPackage -PackagePath $packagePath -ChecksumText ($plan.Sha256 + '  ' + $plan.Package) -Name $plan.Package
     $expanded = Join-Path $work 'Expanded'
+    $stage = 'EXTRACT'
     Expand-Archive -LiteralPath $packagePath -DestinationPath $expanded
     $setupRoot = Join-Path $expanded 'GDH_Search_Setup'
+    $stage = 'PACKAGE_VERSION'
     $manifest = Get-Content -LiteralPath (Join-Path $setupRoot 'GDH_Search_Extension\manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($manifest.version -ne $plan.Version -or $manifest.name -ne 'GDH 機械情報 拡張検索') { throw 'Package version mismatch' }
+    $stage = 'SETUP'
     if($Silent){& powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setupRoot 'Setup.ps1') -AutomatedUpdate}
     else {& powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setupRoot 'Setup.ps1')}
     if ($LASTEXITCODE -ne 0) { throw 'Setup failed' }
 } catch {
-    Write-Host "GDH Update failed: $($_.Exception.Message)" -ForegroundColor Red
+    $code = 'NATIVE_'+$stage
+    $message = $_.Exception.Message
+    $exception = $_.Exception
+    if ($stage -eq 'VERIFY') {
+        if ($message -eq 'Checksum mismatch') { $code='NATIVE_SHA256_MISMATCH' }
+        elseif ($message -eq 'Unsafe ZIP entry') { $code='NATIVE_ZIP_UNSAFE' }
+        elseif ($message -eq 'Package too large') { $code='NATIVE_ZIP_TOO_LARGE' }
+        elseif ($message -eq 'Missing or duplicate checksum') { $code='NATIVE_CHECKSUM_MISSING' }
+        else { $code='NATIVE_ZIP_INVALID' }
+    } elseif ($stage -in @('METADATA','DOWNLOAD')) {
+        $web=$exception
+        while($web -and !($web -is [Net.WebException])){$web=$web.InnerException}
+        if($web){
+            if($web.Response -and $web.Response.PSObject.Properties.Name -contains 'StatusCode'){$code='NATIVE_'+$stage+'_HTTP_'+[int]$web.Response.StatusCode}
+            else{
+                switch([string]$web.Status){
+                    'NameResolutionFailure' {$code='NATIVE_'+$stage+'_DNS'}
+                    'ProxyNameResolutionFailure' {$code='NATIVE_'+$stage+'_PROXY'}
+                    'TrustFailure' {$code='NATIVE_'+$stage+'_TLS'}
+                    'SecureChannelFailure' {$code='NATIVE_'+$stage+'_TLS'}
+                    'Timeout' {$code='NATIVE_'+$stage+'_TIMEOUT'}
+                    'ConnectFailure' {$code='NATIVE_'+$stage+'_CONNECT'}
+                    default {$code='NATIVE_'+$stage+'_NETWORK'}
+                }
+            }
+        }
+    }
+    if($exception -is [UnauthorizedAccessException]){$code='NATIVE_ACCESS_DENIED'}
+    if($exception -is [IO.IOException] -and (($exception.HResult -band 0xffff) -in @(39,112))){$code='NATIVE_DISK_FULL'}
+    Write-Output ('GDH_DIAG:'+$code)
+    Write-Host "GDH Update failed: $message" -ForegroundColor Red
     exit 1
 } finally {
     if($updateLock){$updateLock.Dispose()}
