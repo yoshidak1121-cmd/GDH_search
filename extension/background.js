@@ -1,7 +1,7 @@
 'use strict';
 importScripts('search-origins.js','getdata-live.js','getdata-catalog.js','update-config.js','update-controller.js','csv-navigation.js','tab-controller.js');
 let liveBusy=false,currentBatch=null;
-const pattern='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/*';
+const pattern='https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/*';
 const BATCH_LIMIT_MS=60000,READ_LIMIT_MS=18000,PROBE_LIMIT_MS=2000;
 function failure(code){return Object.assign(new Error(code),{code});}
 function within(promise,ms,code='TIMEOUT'){
@@ -40,7 +40,7 @@ async function runBatch(job,seedTabId){
    job.phase='discovery';job.table=null;
    try{
     const response=await task(job,()=>chrome.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',func:()=>{
-     if(location.origin!=='https://global-service.fa-cnc.idc-t.melco.co.jp'||typeof window.createRequestData!=='function')return null;
+     if(location.origin!=='https://global-service-dev.fa-cnc.idc-t.melco.co.jp'||typeof window.createRequestData!=='function')return null;
      try{const request=window.createRequestData();return request.db_source==='ZALS'?{table:request.tablename}:null;}catch{return null;}
     }}),Math.min(PROBE_LIMIT_MS,discoveryEnd-Date.now()),'DISCOVERY_TIMEOUT');
     const table=response[0]?.result?.table;
@@ -51,6 +51,7 @@ async function runBatch(job,seedTabId){
   if(seedTabId==null&&discoveryComplete&&(found.get('ZGDDTB_CONTRACT_INFO')||[]).length===1)validSeed=found.get('ZGDDTB_CONTRACT_INFO')[0];
   for(const config of GdhMigrationCatalog.tables){
    remaining(job);
+   try{await gdhRequireDeveloper();}catch{throw failure('MODE_OFF');}
    if((await task(job,()=>chrome.storage.local.get('gdhGetDataValidationEnabled'),PROBE_LIMIT_MS)).gdhGetDataValidationEnabled!==true)throw failure('MODE_OFF');
    if(authStopped){job.tables.push({table:config.table,ok:false,code:'AUTH_REQUIRED'});publish(job,samples);continue;}
    const ownIds=config.table==='ZGDDTB_CONTRACT_INFO'&&validSeed!==null?[validSeed]:(found.get(config.table)||[]);
@@ -90,6 +91,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
    if(!currentBatch||(message.jobId&&message.jobId!==currentBatch.id))return {ok:false,code:'BATCH_LOST'};
    stopBatch(currentBatch);return snapshot(currentBatch);
   }
+  try{await gdhRequireDeveloper();}catch{return {ok:false,code:'DEVELOPER_MODE_REQUIRED'};}
   if(message.type==='GDH_GETDATA_TABS'){
    const tabs=await within(chrome.tabs.query({url:pattern}),PROBE_LIMIT_MS);
    return {ok:true,tabs:tabs.filter(t=>Number.isInteger(t.id)).map(t=>({id:t.id,label:t.title==='ZGDDTB_CONTRACT_INFO'?'契約情報':'GDH（契約情報を開いているか確認）'}))};
@@ -111,6 +113,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   try{
    const tabs=await within(chrome.tabs.query({url:pattern}),PROBE_LIMIT_MS);
    if(!tabs.some(t=>t.id===message.tabId))return {ok:false,code:'WRONG_PAGE'};
+   await gdhRequireDeveloperTab(message.tabId);
    const response=await within(chrome.scripting.executeScript({target:{tabId:message.tabId},world:'MAIN',func:readGdhContractPage,args:[{readId,deadline:Date.now()+15000}]}),READ_LIMIT_MS);
    return response[0]?.result||{ok:false,code:'PAGE_NOT_READY'};
   }catch(error){chrome.scripting.executeScript({target:{tabId:message.tabId},world:'MAIN',func:cancelGdhRead,args:[readId]}).catch(()=>{});return {ok:false,code:error.code||'PAGE_NOT_READY'};}

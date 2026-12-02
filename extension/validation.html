@@ -1,6 +1,6 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>getData 検証</title><link rel="stylesheet" href="popup.css"></head><body class="validation-page"><h1>getData 検証</h1><section id="validationPanel" aria-labelledby="validationTitle">
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>getData 検証</title><link rel="stylesheet" href="popup.css"></head><body hidden class="validation-page"><h1>getData 検証</h1><section id="validationPanel" aria-labelledby="validationTitle">
 <p><a href="investigation.html" target="_blank" rel="noopener">登録画面の調査（項目と操作前後の変化を自動記録）</a></p><h2 id="validationTitle">getData モック検証</h2>
-<p class="notice">架空データだけで動作を確認します。モックは通信しません。本番読み取りは下の専用ボタンから実行します。検索データは更新しません。</p>
+<p class="notice">架空データだけで動作を確認します。モックは通信しません。開発環境読み取りは下の専用ボタンから実行します。検索データは更新しません。</p>
 <label class="validation-switch"><input id="validationEnabled" type="checkbox" disabled> 検証モードを有効にする</label>
 <label class="scenario-label" for="validationScenario">確認する内容</label>
 <select id="validationScenario">
@@ -12,11 +12,11 @@
 <option value="timeout">タイムアウト</option>
 </select>
 <button id="validationRun" disabled>モック100件を検証</button>
-<section class="live-section" aria-labelledby="liveTitle"><h2 id="liveTitle">本番の接続確認</h2>
+<section class="live-section" aria-labelledby="liveTitle"><h2 id="liveTitle">開発環境の接続確認</h2>
 <p>GDHで契約情報テーブルを開いてから、対象タブを選んでください。現在の検索条件で1ページ目・最大100件を読み取り、件数と項目名だけ表示します。</p>
 <button id="liveRefresh" class="secondary">GDHのタブを探す</button>
 <label class="scenario-label" for="liveTab">接続するタブ</label><select id="liveTab"><option value="">タブを探してください</option></select>
-<button id="liveRun" disabled>本番100件を読み取り</button><p>実データや認証情報の保存・ダウンロードは行いません。</p></section>
+<button id="liveRun" disabled>開発環境100件を読み取り</button><p>実データや認証情報の保存・ダウンロードは行いません。</p></section>
 <section class="live-section"><h2>複数テーブルの自動点検</h2><p>契約情報画面が1つ開いていれば自動検出します（複数ある場合は対象を選択）。対象テーブルが別タブで開いていればその画面を利用し、なければ契約情報画面の同じgetDataにテーブル名を指定して、検索条件なしで各100件の取得を試みます。認証値は固定せず、サーバーの権限確認に従います。キーは一時メモリだけで照合します。全体は最大60秒、通信待ちで停止した場合も途中結果を表示します。</p><button id="batchRun" disabled>10テーブルを一括自動点検</button><button id="batchStop" class="secondary" hidden>点検を停止</button><p id="batchStatus" role="status"></p></section>
 <p id="validationResult" role="status" aria-live="polite">検証モードはOFFです。</p>
 <details id="validationFields" hidden><summary>項目名を確認</summary><ul id="validationFieldList"></ul></details>
@@ -25,10 +25,10 @@
 <p id="schemaOverview"></p><div class="review-scroll"><table class="review-table"><thead><tr><th>getData項目</th><th>CSV側の候補</th><th>判定／今回の応答</th><th>確認事項</th></tr></thead><tbody id="schemaRows"></tbody></table></div>
 <details><summary>このテーブルに対応候補がないCSV項目</summary><ul id="unavailableCsv"></ul></details>
 <h3>取得したページ内のキー点検</h3><p>1ページだけの集計です。全体の一意性・主キー・結合関係は確定しません。同じNCシリアルだけを根拠に行を統合しません。異なる値と重複は文字列・数値を対象に、型・先頭ゼロ・記号・大文字小文字を変えず集計します。</p>
-<p id="keyReviewStatus">本番読み取り後に件数だけ表示します。ID・シリアル番号の実値は表示しません。</p><div class="review-scroll"><table id="keyReviewTable" class="review-table" hidden><thead><tr><th>項目</th><th>空欄行</th><th>異なる値</th><th>重複する値</th><th>重複に含まれる行</th><th>文字列以外の行</th></tr></thead><tbody id="keyRows"></tbody></table></div>
+<p id="keyReviewStatus">開発環境読み取り後に件数だけ表示します。ID・シリアル番号の実値は表示しません。</p><div class="review-scroll"><table id="keyReviewTable" class="review-table" hidden><thead><tr><th>項目</th><th>空欄行</th><th>異なる値</th><th>重複する値</th><th>重複に含まれる行</th><th>文字列以外の行</th></tr></thead><tbody id="keyRows"></tbody></table></div>
 </details>
 <section class="live-section"><h2>まとめ診断</h2><p>件数・型・日付の表記形式をまとめます。実値は含みません。日付の妥当性・期間の単位は確定しません。</p>
 <button id="copyReview" disabled>診断結果をまとめてコピー</button><p id="copyStatus" role="status"></p><textarea id="reviewText" rows="8" readonly hidden aria-label="まとめ診断結果"></textarea>
 <details id="migrationReview"><summary>CSV33項目の取得元候補</summary><p id="migrationOverview"></p><div class="review-scroll"><table class="review-table"><thead><tr><th>CSV項目</th><th>取得元の候補</th><th>未確認事項</th></tr></thead><tbody id="migrationRows"></tbody></table></div></details></section>
 <button id="validationClose" class="secondary">OFFにして検証を終了</button>
-</section><script src="getdata-adapter.js"></script><script src="getdata-validation.js"></script><script src="getdata-schema.js"></script><script src="getdata-catalog.js"></script><script src="getdata-validation-ui.js"></script></body></html>
+</section><script src="update-config.js"></script><script src="getdata-adapter.js"></script><script src="getdata-validation.js"></script><script src="getdata-schema.js"></script><script src="getdata-catalog.js"></script><script src="getdata-validation-ui.js"></script></body></html>

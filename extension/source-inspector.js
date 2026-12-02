@@ -56,7 +56,7 @@ function analyzeGdhSource(sources, fields) {
 }
 async function inspectGdhSource() {
  'use strict';
- if(location.origin!=='https://global-service.fa-cnc.idc-t.melco.co.jp'||!location.pathname.startsWith('/cncservice/'))return {ok:false,code:'WRONG_PAGE'};
+ if(location.origin!=='https://global-service-dev.fa-cnc.idc-t.melco.co.jp'||!location.pathname.startsWith('/cncservice/'))return {ok:false,code:'WRONG_PAGE'};
  const docs=[document];for(let i=0;i<docs.length&&i<16;i++)for(const frame of docs[i].querySelectorAll('iframe'))try{if(frame.contentDocument&&frame.contentWindow.location.origin===location.origin&&!docs.includes(frame.contentDocument))docs.push(frame.contentDocument);}catch{}
  const sources=[],fields=[],urls=new Set();let external=0;
  for(const doc of docs.slice(0,16)){for(const s of doc.scripts){if(s.src){external++;try{const u=new URL(s.src);if(u.origin===location.origin&&u.pathname.startsWith('/cncservice/')&&u.pathname.endsWith('.js')&&!/\/(?:ui\/libs|csjs)\/|(?:jquery|imui|bootstrap|theme|im_json|im_window|tinymce|chardinjs|lightbox|tmpl)(?:[.-]|\.js)/i.test(u.pathname))urls.add(u.href);}catch{}}else sources.push(s.textContent);}for(const e of doc.querySelectorAll('input[name],select[name],textarea[name]'))fields.push(e.name);}

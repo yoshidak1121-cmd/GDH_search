@@ -1,5 +1,6 @@
 'use strict';
-{
+(async()=>{
+ if(!await gdhOpenDeveloperPage())return;
  const $=id=>document.getElementById(id),key='gdhTableTourReport';
  const labels={completed:'調査終了',partial:'調査終了（一部未確認）',running:'調査中',stopped:'停止しました',interrupted:'画面移動・接続切断で停止しました',TIMEOUT:'読み取りが時間切れです',AUTH_REQUIRED:'認証・権限を確認してください',HTTP_ERROR:'読み取りが拒否されました',NETWORK_ERROR:'通信できませんでした',SELECT_ZALS:'テーブル一覧でZALSを選んでください',CLEAR_FILTER:'一覧の検索欄を空欄にしてください',LIST_MISMATCH:'確認済みの16テーブルと一覧が一致しません',WRONG_PAGE:'GDHのテーブル一覧を選んでください',BUSY:'別の調査が動作中です',SCHEMA_MISMATCH:'テーブル項目の構造が異なります',RPC_UNCONFIRMED:'読み取り経路を確認できません',PAGE_NOT_READY:'GDH標準の読取処理が利用できません',INVALID_RESPONSE:'応答を安全に解析できません',WRONG_TABLE:'想定したテーブル画面ではありません',RESPONSE_LIMIT:'応答サイズの上限です',STOPPED:'停止しました',EXPIRED:'実行期限が切れました',INVALID_REQUEST:'調査条件が一致しません'};
  let report=null,running=false,busy=false,tabId=null,ownedTabId=null,session=null,generation=0,saveQueue=Promise.resolve();
@@ -7,11 +8,11 @@
  function draw(){controls();$('results').replaceChildren();if(!report)return;$('status').textContent=(labels[report.status]||report.status)+`（${report.tables.length}/16）`;for(const row of report.tables){const li=document.createElement('li');li.textContent=row.table+'：'+(row.ok?`${row.count}件・${row.columns.length}カラム／ソース候補${row.sourceReview.functions.length}件`:(labels[row.code]||'未確認'));$('results').append(li);}}
  async function save(){const value=JSON.parse(JSON.stringify(report));saveQueue=saveQueue.then(()=>chrome.storage.local.set({[key]:value})).catch(()=>{$('saved').textContent='自動保存できません。結果をファイルに保存してください。';});await saveQueue;}
  async function bounded(p){let timer;try{return await Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('interrupted')),25000);})]);}finally{clearTimeout(timer);}}
- async function execute(command,args={}){const r=await bounded(chrome.scripting.executeScript({target:{tabId},world:'MAIN',func:inspectGdhTables,args:[command,{...args,session}]}));return r?.[0]?.result||{ok:false,code:'interrupted'};}
+ async function execute(command,args={}){if(command!=='stop')await gdhRequireDeveloperTab(tabId);const r=await bounded(chrome.scripting.executeScript({target:{tabId},world:'MAIN',func:inspectGdhTables,args:[command,{...args,session}]}));return r?.[0]?.result||{ok:false,code:'interrupted'};}
  async function closeOwned(){const id=ownedTabId;ownedTabId=null;if(id!==null)try{await chrome.tabs.remove(id);}catch{}}
- async function waitPage(id,path,run){const end=Date.now()+20000;while(Date.now()<end){if(run!==generation)throw Error('STOPPED');const t=await chrome.tabs.get(id);const u=new URL(t.url||'about:blank');if(t.status==='complete'&&u.origin==='https://global-service.fa-cnc.idc-t.melco.co.jp'&&u.pathname===path)return;if(t.status==='complete'&&u.pathname!==path&&u.pathname!=='/cncservice/tablemaintenance/table_list'&&u.protocol!=='about:')throw Error('AUTH_REQUIRED');await new Promise(r=>setTimeout(r,200));}throw Error('TIMEOUT');}
+ async function waitPage(id,path,run){await gdhRequireDeveloper();const end=Date.now()+20000;while(Date.now()<end){if(run!==generation)throw Error('STOPPED');const t=await chrome.tabs.get(id);const u=new URL(t.url||'about:blank');if(t.status==='complete'&&u.origin==='https://global-service-dev.fa-cnc.idc-t.melco.co.jp'&&u.pathname===path)return;if(t.status==='complete'&&u.pathname!==path&&u.pathname!=='/cncservice/tablemaintenance/table_list'&&u.protocol!=='about:')throw Error('AUTH_REQUIRED');await new Promise(r=>setTimeout(r,200));}throw Error('TIMEOUT');}
  async function stop(status){if(!running)return;running=false;busy=true;generation++;report.status=status;draw();try{await execute('stop');}catch{}await closeOwned();busy=false;draw();await save();}
- $('find').onclick=async()=>{busy=true;controls();try{const tabs=await chrome.tabs.query({url:'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/tablemaintenance/table_list*'});$('target').replaceChildren(new Option('対象を選択',''));for(const [i,t] of tabs.entries())$('target').append(new Option('テーブル一覧 '+(i+1),String(t.id)));if(tabs.length===1)$('target').value=String(tabs[0].id);if(!tabs.length)$('status').textContent='GDHのテーブル一覧を開いてください。';}finally{busy=false;controls();}};
+ $('find').onclick=async()=>{busy=true;controls();try{await gdhRequireDeveloper();const tabs=await chrome.tabs.query({url:'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/tablemaintenance/table_list*'});$('target').replaceChildren(new Option('対象を選択',''));for(const [i,t] of tabs.entries())$('target').append(new Option('テーブル一覧 '+(i+1),String(t.id)));if(tabs.length===1)$('target').value=String(tabs[0].id);if(!tabs.length)$('status').textContent='GDHのテーブル一覧を開いてください。';}finally{busy=false;controls();}};
  $('target').onchange=controls;
  $('start').onclick=async()=>{
   if(running||busy)return;running=true;busy=true;session=crypto.randomUUID();tabId=Number($('target').value);const run=++generation;
@@ -20,10 +21,10 @@
    const start=await execute('start',{catalog:GDH_TABLE_CATALOG});if(run!==generation)return;if(!start.ok)throw Error(start.code);
    await execute('stop');if(run!==generation)return;
    $('status').textContent='調査用タブでテーブル内容画面を準備しています。';
-   const created=await chrome.tabs.create({url:'about:blank',active:false});
+   await gdhRequireDeveloper();const created=await chrome.tabs.create({url:'about:blank',active:false});
    if(run!==generation){await chrome.tabs.remove(created.id);return;}
    ownedTabId=created.id;tabId=created.id;
-   await chrome.tabs.update(tabId,{url:'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/tablemaintenance/table_list'});if(run!==generation)return;
+   await gdhRequireDeveloper();await chrome.tabs.update(tabId,{url:'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/tablemaintenance/table_list'});if(run!==generation)return;
    await waitPage(tabId,'/cncservice/tablemaintenance/table_list',run);
    const opened=await execute('open');if(run!==generation)return;if(!opened.ok)throw Error(opened.code);
    await waitPage(tabId,'/cncservice/tablemaintenance/table_edit/ZALS/ZGDDTB_CONTRACT_INFO',run);
@@ -43,4 +44,4 @@
  $('clear').onclick=async()=>{if(running||busy)return;await saveQueue;await chrome.storage.local.remove(key);report=null;$('output').value='';$('output').hidden=true;$('status').textContent='記録を削除しました。';draw();};
  window.addEventListener('pagehide',()=>{generation++;running=false;void closeOwned();if(tabId!==null)chrome.scripting.executeScript({target:{tabId},world:'MAIN',func:inspectGdhTables,args:['stop',{session}]}).catch(()=>{});});
  (async()=>{busy=true;controls();try{const saved=await chrome.storage.local.get(key);if(saved[key]?.format==='gdh-table-tour-v1'){report=saved[key];draw();$('status').textContent='前回の保存結果です。自動再開しません。';}}finally{busy=false;controls();}})();
-}
+})();

@@ -3,6 +3,7 @@ const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),extensionPath=path.join(root,'dist/GDH_Search_Extension');
 const origin=process.env.TEST_GDH_ENV==='dev'?'https://global-service-dev.fa-cnc.idc-t.melco.co.jp':'https://global-service.fa-cnc.idc-t.melco.co.jp',search='/cncservice/viewcreator/dataview/list/ZGDS0130vBASE';
 (async()=>{
+ const configFile=path.join(extensionPath,'gdh-config.jsonc'),originalConfig=fs.readFileSync(configFile,'utf8');const dev=origin.includes('global-service-dev.');fs.writeFileSync(configFile,JSON.stringify({role:dev?2:1,environment:dev?'development':'production',developmentMode:dev}));
  const otherOrigin=origin.includes('global-service-dev.')?origin.replace('global-service-dev.','global-service.'):origin.replace('global-service.','global-service-dev.');
  const context=await chromium.launchPersistentContext('',{channel:process.env.TEST_EXTENSION_CHANNEL||'chromium',headless:true,...(process.env.TEST_BROWSER_EXECUTABLE?{executablePath:process.env.TEST_BROWSER_EXECUTABLE}:{}),args:[`--disable-extensions-except=${extensionPath}`,`--load-extension=${extensionPath}`]});
  context.setDefaultTimeout(15000);
@@ -12,7 +13,7 @@ const origin=process.env.TEST_GDH_ENV==='dev'?'https://global-service-dev.fa-cnc
   const hostHtml=`<!doctype html><html><head><title>機械情報 検索</title><base href="${origin}/cncservice/"></head><body><h1>機械情報 検索</h1><form id="frmmain" method="post"><input name="dataview_cd" value="synthetic-view"><input name="iszip" value="original"><input name="pdf" value="original"><input name="downloadToken" value="original"><input name="form_submit" value="true"><input name="keyword" value="first"><input name="keyword" value="second"></form></body></html>`;
   await context.route(/^https?:/,async route=>{
    const req=route.request(),url=new URL(req.url());
-   if(url.href==='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json')return route.fulfill({contentType:'application/json',body:JSON.stringify({tag_name:'v0.0.0',draft:false,prerelease:false,assets:[{name:'GDH_Search_Setup_v0.0.0.zip',browser_download_url:'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/GDH_Search_Setup_v0.0.0.zip',sha256:'a'.repeat(64)}]})});
+   if(url.href===origin+'/cncservice/extension-updates/gdh-release.json')return route.fulfill({contentType:'application/json',body:JSON.stringify({tag_name:'v0.0.0',draft:false,prerelease:false,assets:[{name:'GDH_Search_Setup_v0.0.0.zip',browser_download_url:origin+'/cncservice/extension-updates/GDH_Search_Setup_v0.0.0.zip',sha256:'a'.repeat(64)}]})});
    if([origin,otherOrigin].includes(url.origin)&&url.pathname==='/cncservice/home')return route.fulfill({contentType:'text/html',body:'<!doctype html><h1>GDH home fixture</h1>'});
    if(url.origin===origin&&url.pathname===search){assert.equal(url.searchParams.get('getDataOnInit'),'false');loads++;return route.fulfill({contentType:'text/html; charset=utf-8',body:hostHtml+'<img src="/cncservice/load-barrier">'});}
    if(url.origin===origin&&url.pathname==='/cncservice/load-barrier'){await new Promise(resolve=>setTimeout(resolve,100));return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg"/>'});}
@@ -29,6 +30,10 @@ const origin=process.env.TEST_GDH_ENV==='dev'?'https://global-service-dev.fa-cnc
   const opened=context.waitForEvent('page');await source.locator('#gdh-search-extension-button').click();const page=await opened;await page.waitForLoadState();
   page.on('pageerror',e=>errors.push(e.message));let accept=true;const dialogs=[];page.on('dialog',async d=>{dialogs.push(d.message());await(accept?d.accept():d.dismiss());});
   assert.match(page.url(),/^chrome-extension:\/\/[^/]+\/viewer.html/);
+  await page.locator('.gdh-update-check').waitFor();
+  await page.waitForFunction(()=>!document.querySelector('.gdh-developer-button')?.disabled);
+  assert.equal(await page.locator('[data-developer-only]').isVisible(),dev);
+  if(!dev){const denied=await context.newPage();await denied.goto(page.url().replace(/viewer\.html.*$/,'investigation.html'));await denied.getByText('開発者専用：', {exact:false}).waitFor();assert.equal(await denied.locator('#startInvestigation').count(),0);await denied.close();}
   await page.locator('#csvFile').setInputFiles(path.join(root,'tests/synthetic.csv'));await page.locator('#resultTitle').filter({hasText:'3件'}).waitFor();
  const fetchCSV=async()=>{if(await page.locator('#loadEditor').isHidden())await page.locator('#toggleLoad').click();await page.locator('#fetchBtn').click();};
   const pageCount=context.pages().length;await source.locator('#gdh-search-extension-button').click();assert.equal(context.pages().length,pageCount);
@@ -79,5 +84,5 @@ const origin=process.env.TEST_GDH_ENV==='dev'?'https://global-service-dev.fa-cnc
   await source.close();await fetchCSV();await page.locator('#fetchStatus.err').waitFor();assert.match(await page.locator('#resultTitle').textContent(),/192,836件/);
   assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);assert(dialogs.includes('CSVファイルを出力します。よろしいですか？'));
   console.log('PASS: separate/reused viewer tab, original form and session, navigation/resume once, cancel/failure retention, English CSV, dashboard, isolated registration mock, MAZAK dependency, service filters/sort, >50MB bounded transfer, unbound/forged request rejection, source-closed retention');
- }finally{await context.close();}
+ }finally{await context.close();fs.writeFileSync(configFile,originalConfig);}
 })().catch(e=>{console.error(e);process.exitCode=1;});

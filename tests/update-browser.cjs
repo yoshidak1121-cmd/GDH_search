@@ -13,7 +13,7 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
  const context=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,ignoreDefaultArgs:['--disable-extensions'],args:['--enable-unsafe-extension-debugging']});
  try{
   let loads=0,checks=0,checkFailure=true;const otherRequests=[];
-  const origin='https://global-service.fa-cnc.idc-t.melco.co.jp';
+  const origin=development?'https://global-service-dev.fa-cnc.idc-t.melco.co.jp':'https://global-service.fa-cnc.idc-t.melco.co.jp';
   await context.addCookies([{name:'fixture_session',value:'synthetic',url:new URL(endpoint).origin,secure:true,sameSite:'None'}]);
   await context.route(/^https?:/,async route=>{
    const url=new URL(route.request().url());
@@ -31,14 +31,27 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
   const host=await context.newPage();await host.goto(origin+'/cncservice/synthetic-update');
   const viewerPromise=context.waitForEvent('page');await host.locator('#gdh-search-extension-button').click();
   const frame=await viewerPromise;await frame.waitForLoadState();
-  await frame.locator('.gdh-update-check').filter({hasText:'HTTP 403'}).waitFor();
+  await frame.locator('.gdh-update-status-line>p').filter({hasText:'更新確認に失敗しました'}).waitFor();
+  const diagnostic=frame.locator('details.gdh-update-diagnostic');await diagnostic.waitFor();
+  assert.equal(await diagnostic.evaluate(el=>el.open),false);
+  await diagnostic.locator('summary').click();
+  await diagnostic.locator('pre').filter({hasText:'METADATA_HTTP_403'}).waitFor();
+  assert.equal(await diagnostic.locator('a').getAttribute('href'),endpoint);
+  await diagnostic.locator('summary').click();assert.equal(await diagnostic.evaluate(el=>el.open),false);
+  const manualPagePromise=context.waitForEvent('page');await frame.getByRole('button',{name:'手動更新',exact:true}).click();const manualPage=await manualPagePromise;
+  await manualPage.locator('#manualZip').waitFor();
+  const makeZip=(version,name='GDH 機械情報 拡張検索')=>require('node:child_process').execFileSync('python3',['-c','import io,zipfile,json,sys\nb=io.BytesIO()\nwith zipfile.ZipFile(b,"w",zipfile.ZIP_DEFLATED) as z:\n z.writestr("GDH_Search_Setup/Setup.ps1","# synthetic")\n z.writestr("GDH_Search_Setup/GDH_Search_Extension/manifest.json",json.dumps({"name":sys.argv[2],"version":sys.argv[1],"manifest_version":3}))\nsys.stdout.buffer.write(b.getvalue())',version,name]);
+  await manualPage.locator('#manualZip').setInputFiles({name:'wrong.zip',mimeType:'application/zip',buffer:makeZip(next,'Other extension')});await manualPage.locator('#manualPreview').filter({hasText:'MANUAL_MANIFEST'}).waitFor();assert(await manualPage.locator('#manualInstall').isDisabled());
+  await manualPage.locator('#manualZip').setInputFiles({name:'old.zip',mimeType:'application/zip',buffer:makeZip(current)});await manualPage.locator('#manualPreview').filter({hasText:'UP_TO_DATE'}).waitFor();assert(await manualPage.locator('#manualInstall').isDisabled());
+  await manualPage.locator('#manualZip').setInputFiles({name:'renamed.zip',mimeType:'application/zip',buffer:makeZip(next)});await manualPage.locator('#manualPreview').filter({hasText:'v'+current+' → v'+next}).waitFor();assert(await manualPage.locator('#manualInstall').isEnabled());
+  manualPage.once('dialog',dialog=>dialog.dismiss());await manualPage.locator('#manualInstall').click();await manualPage.close();
   assert.equal(await frame.locator('.gdh-update-banner').count(),0);
   assert.equal(await frame.locator('.gdh-developer-button').isVisible(),true);
   await frame.locator('.gdh-developer-button').click();
   assert.equal(await frame.locator('.gdh-access-dialog input[type=password]').isVisible(),true);
   await frame.getByRole('button',{name:'閉じる',exact:true}).click();
   await frame.locator('body').evaluate(environment=>chrome.storage.local.set({[{personal:'gdhPersonalReleaseInfo',development:'gdhDevelopmentReleaseInfo',production:'gdhInternalReleaseInfo'}[environment]]:{checkedAt:Date.now(),version:chrome.runtime.getManifest().version}}),environment);
-  checkFailure=false;await frame.getByRole('button',{name:'再確認',exact:true}).click();
+  checkFailure=false;await frame.getByRole('button',{name:'リトライ',exact:true}).click();
   await frame.locator('.gdh-update-banner').filter({hasText:'最新版があります'}).waitFor();assert.equal(checks,2);
   await frame.locator('body').evaluate(()=>chrome.runtime.sendMessage({type:'GDH_UPDATE_STATUS'}));
   let worker,ready=false;
@@ -66,7 +79,7 @@ const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join
    if(!ready)await new Promise(resolve=>setTimeout(resolve,100));
   }
   assert(ready,'Registered unpacked extension worker ready');
-  const guidePromise=context.waitForEvent('page');await frame.getByRole('button',{name:'はい',exact:true}).click();
+  const guidePromise=context.waitForEvent('page');await frame.getByRole('button',{name:'更新',exact:true}).click();
   const guide=await guidePromise;await guide.waitForLoadState();
   await guide.locator('#updateStatus').filter({hasText:'取得・確認'}).waitFor();
   let messages=[];

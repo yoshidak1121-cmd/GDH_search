@@ -3,7 +3,7 @@
 async function inspectGdhTables(command, config) {
  'use strict';
  config ??= {};
- const origin='https://global-service.fa-cnc.idc-t.melco.co.jp',base='/cncservice/',key='__gdhTableTourV1';
+ const origin='https://global-service-dev.fa-cnc.idc-t.melco.co.jp',base='/cncservice/',key='__gdhTableTourV1';
  let evidence={};
  const fail=code=>({ok:false,code,...evidence});
  const isList=location.pathname===base+'tablemaintenance/table_list';

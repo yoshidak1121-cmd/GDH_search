@@ -114,8 +114,11 @@ try {
  function Invoke-WebRequest { throw 'Internal update must not use PowerShell network' }
  function powershell.exe { param([switch]$NoLogo,[switch]$NoProfile,$ExecutionPolicy,$File);Assert (Test-Path -LiteralPath $File) 'Verified setup file';$script:setupCalls++;$global:LASTEXITCODE=0 }
  . (Join-Path $root 'installer\Update.ps1') -BrowserPackageDir $browserDir
- Remove-Item -LiteralPath $browserDir -Recurse -Force
  Assert ($script:setupCalls -eq 1) 'Verified update invokes setup exactly once'
+ Remove-Item -LiteralPath (Join-Path $browserDir 'release.json') -Force
+ . (Join-Path $root 'installer\Update.ps1') -ManualPackage -ExpectedVersion '1.0.0' -ManualSha256 $release.assets[0].sha256 -BrowserPackageDir $browserDir
+ Assert ($script:setupCalls -eq 2) 'Offline manual update works without metadata or network'
+ Remove-Item -LiteralPath $browserDir -Recurse -Force
  Assert (!(Test-Path -LiteralPath $work)) 'Update temporary files removed'
  Write-Host 'PASS: Windows browser selection, first/update placement, backup, stale cleanup, unrelated-target refusal, updater assets/checksum/ZIP rejection; no browser/profile/registry writes'
 } finally { $env:LOCALAPPDATA=$previousLocal; if(Test-Path -LiteralPath $testRoot){Remove-Item -LiteralPath $testRoot -Recurse -Force} }

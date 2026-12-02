@@ -68,8 +68,9 @@ try{
  Assert ((Invoke-FixtureHost $origin @{action='update';environment='production';version='1.0.0 & echo unsafe'}).code -eq 'INVALID_REQUEST') 'Argument injection rejected'
  Assert ((Invoke-FixtureHost $origin @{action='ping'} 5000).code -eq 'INVALID_REQUEST') 'Oversized input rejected'
  @'
-param([switch]$Silent,[string]$ExpectedVersion,[string]$ExpectedEnvironment,[string]$BrowserPackageDir)
-if($ExpectedEnvironment -eq 'production'){
+param([switch]$Silent,[string]$ExpectedVersion,[string]$ExpectedEnvironment,[string]$BrowserPackageDir,[switch]$ManualPackage,[string]$ManualSha256)
+if($ManualPackage){if($ManualSha256 -ne ('a'*64) -or (Test-Path -LiteralPath (Join-Path $BrowserPackageDir 'release.json')) -or [IO.File]::ReadAllBytes((Join-Path $BrowserPackageDir 'package.zip')).Length -ne 7){exit 5}}
+elseif($ExpectedEnvironment -eq 'production'){
  if(!$BrowserPackageDir -or !(Test-Path -LiteralPath (Join-Path $BrowserPackageDir 'release.json'))){exit 3}
  if([IO.File]::ReadAllBytes((Join-Path $BrowserPackageDir 'package.zip')).Length -ne 7){exit 4}
 }elseif($ExpectedEnvironment -ne 'personal'){exit 3}
@@ -83,9 +84,11 @@ exit 0
 '@|Set-Content -LiteralPath (Join-Path $testRoot 'Update.ps1') -Encoding UTF8
  $updated=Invoke-FixtureHost $origin @{action='update';environment='personal';version='1.0.1'}
  Assert ((Invoke-FixtureHost $origin @{action='updateBrowser';environment='production';version='1.0.2';release=@{tag_name='v1.0.2'};length=7} 0 ([byte[]]@(80,75,3,4,1,2,3))).ok) 'Browser package transfer'
+ Assert ((Invoke-FixtureHost $origin @{action='updateManual';version='1.0.2';sha256=('a'*64);length=7} 0 ([byte[]]@(80,75,3,4,1,2,3))).code -eq 'UP_TO_DATE') 'Manual downgrade/equal refused'
+ Assert ((Invoke-FixtureHost $origin @{action='updateManual';version='1.0.3';sha256=('a'*64);length=7} 0 ([byte[]]@(80,75,3,4,1,2,3))).ok) 'Manual ZIP without JSON transfer'
  Assert ($updated.ok -and $updated.version -eq '1.0.1') 'Verified child update and clean protocol'
- 'exit 1'|Set-Content -LiteralPath (Join-Path $testRoot 'Update.ps1') -Encoding UTF8
- Assert ((Invoke-FixtureHost $origin @{action='update';environment='personal';version='1.0.3'}).code -eq 'UPDATE_FAILED') 'Child failure surfaced'
+ "Write-Output 'GDH_DIAG:NATIVE_SHA256_MISMATCH'; exit 1"|Set-Content -LiteralPath (Join-Path $testRoot 'Update.ps1') -Encoding UTF8
+ Assert ((Invoke-FixtureHost $origin @{action='update';environment='personal';version='1.0.4'}).code -eq 'NATIVE_SHA256_MISMATCH') 'Structured child failure surfaced'
  Write-Host 'PASS: native executable framing, Chromium path ID, HKCU host registration, origin/action/size/argument guards, silent verified child update, child-log isolation and failure'
 }finally{
  foreach($key in $createdRegistry){Remove-Item -LiteralPath $key -Force}

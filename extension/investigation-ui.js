@@ -1,7 +1,8 @@
 'use strict';
-{
+(async()=>{
+ if(!await gdhOpenDeveloperPage())return;
  const $=id=>document.getElementById(id),storageKey='gdhRegistrationInvestigation';
- const pattern='https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/*';
+ const pattern='https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/*';
  let latest=null,target=null,session=null,recording=false,busy=false,timer=null,polling=false,persistedKey=null,generation=0,saving=Promise.resolve();
  const messages={WRONG_PAGE:'GDHのタブを選んでください。',WRONG_SCREEN:'選んだタブで「機械情報 登録／更新」を開いてください。',ALREADY_RUNNING:'このGDHタブでは別の調査が記録中です。開始済みの調査画面から停止してください。',SESSION_LOST:'GDH画面が移動・再読み込みされ、記録が終了しました。ここまでの結果を保存します。'};
  const bounded=async(promise,ms=5000)=>{let handle;try{return await Promise.race([promise,new Promise((_,reject)=>{handle=setTimeout(()=>reject(Error('接続の応答がありません。')),ms);})]);}finally{clearTimeout(handle);}};
@@ -33,7 +34,8 @@
   });return saving;
  }
  async function call(command){
-  const result=await bounded(chrome.scripting.executeScript({target:{tabId:target},world:'ISOLATED',func:observeGdhRegistration,args:[command,session]}));
+  if(command!=='stop')await gdhRequireDeveloperTab(target);
+   const result=await bounded(chrome.scripting.executeScript({target:{tabId:target},world:'ISOLATED',func:observeGdhRegistration,args:[command,session]}));
   const response=result?.[0]?.result;
   if(!response?.ok)throw Error(messages[response?.code]||'調査を開始・継続できませんでした。');
   return {...response.report,extensionVersion:chrome.runtime.getManifest().version};
@@ -53,7 +55,7 @@
  }
  $('findTabs').addEventListener('click',async()=>{
   busy=true;controls();
-  try{const tabs=await bounded(chrome.tabs.query({url:pattern}));$('targetTab').replaceChildren(new Option('登録画面を開いたタブを選択',''));for(const [index,tab] of tabs.entries())$('targetTab').append(new Option(`GDH ${index+1}：${tab.title||'タブ'}`,String(tab.id)));if(tabs.length===1)$('targetTab').value=String(tabs[0].id);$('investigationStatus').textContent=tabs.length?'「機械情報 登録／更新」を開いたタブを選んで開始してください。':'GDHのタブが見つかりません。同じブラウザで開いてください。';}
+  try{await gdhRequireDeveloper();const tabs=await bounded(chrome.tabs.query({url:pattern}));$('targetTab').replaceChildren(new Option('登録画面を開いたタブを選択',''));for(const [index,tab] of tabs.entries())$('targetTab').append(new Option(`GDH ${index+1}：${tab.title||'タブ'}`,String(tab.id)));if(tabs.length===1)$('targetTab').value=String(tabs[0].id);$('investigationStatus').textContent=tabs.length?'「機械情報 登録／更新」を開いたタブを選んで開始してください。':'GDHのタブが見つかりません。同じブラウザで開いてください。';}
   catch{$('investigationStatus').textContent='タブの一覧を取得できませんでした。';}finally{busy=false;controls();}
  });
  $('targetTab').addEventListener('change',controls);
@@ -82,4 +84,4 @@
  });
  window.addEventListener('pagehide',()=>{if(recording)chrome.scripting.executeScript({target:{tabId:target},world:'ISOLATED',func:observeGdhRegistration,args:['stop',session]}).catch(()=>{});});
  (async()=>{busy=true;controls();try{const data=await bounded(chrome.storage.local.get(storageKey));if(data[storageKey]?.format==='gdh-registration-observation-v1'){latest=data[storageKey];persistedKey=latest.sessionId+":"+latest.revision;display();$('investigationStatus').textContent='前回保存した結果を表示しています。調査は自動再開しません。';}}catch{$('saveStatus').textContent='前回の記録を読み込めませんでした。';}finally{busy=false;controls();}})();
-}
+})();

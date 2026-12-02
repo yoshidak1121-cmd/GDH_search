@@ -2,7 +2,7 @@
 function stepGdhFormTour(command, sessionId, options) {
  'use strict';
  options ??= {};
- const origin='https://global-service.fa-cnc.idc-t.melco.co.jp',key='__gdhFormTourV1';
+ const origin='https://global-service-dev.fa-cnc.idc-t.melco.co.jp',key='__gdhFormTourV1';
  if(location.origin!==origin||!location.pathname.startsWith('/cncservice/'))return {ok:false,code:'WRONG_PAGE'};
  const old=window[key];
  if(command==='stop'){if(old?.sessionId===sessionId)old.stop('stopped');return {ok:true};}

@@ -16,7 +16,7 @@ function harness({hangRead=0,hangProbe=false,delayRead=0}={}){
   return Promise.resolve(success(config));
  }}};
  class ClockDate extends Date{static now(){return now;}}
- ctx=vm.createContext({chrome,crypto:{randomUUID:()=>String(nextId++)},Date:ClockDate,setTimeout:setTimer,clearTimeout:id=>timers.delete(id),console,importScripts:(...files)=>files.forEach(file=>vm.runInContext(fs.readFileSync('extension/'+file,'utf8'),ctx))});
+ ctx=vm.createContext({chrome,crypto:{randomUUID:()=>String(nextId++)},Date:ClockDate,setTimeout:setTimer,clearTimeout:id=>timers.delete(id),console,fetch:async()=>({ok:true,text:async()=>JSON.stringify({role:2,environment:'development',developmentMode:true})}),importScripts:(...files)=>files.forEach(file=>vm.runInContext(fs.readFileSync('extension/'+file,'utf8'),ctx))});
  vm.runInContext(fs.readFileSync('extension/background.js','utf8'),ctx);
  const flush=async()=>{for(let i=0;i<2000;i++)await Promise.resolve();};
  const send=message=>new Promise(resolve=>{assert.equal(listener(message,{id:'fixture',url:'chrome-extension://fixture/validation.html',tab:{id:77}},resolve),true);});
