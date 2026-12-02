@@ -121,7 +121,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
    try{const result=await gdhNativeRequest({action:'switchMode',password:message.password});if(result?.ok&&message.password==='AdminDev'){await chrome.storage.local.set({gdhDeveloperModeChanged:Date.now()});await chrome.tabs.create({url:result.developmentMode?'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/home':'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/home'});}return result;}catch{return {ok:false,code:'HELPER_REQUIRED'};}
   }
   if(message.type==='GDH_UPDATE_PING'){
-   if(gdhUpdatePort)return {ok:false,code:'BUSY'};
+   if(gdhManualTransfer||gdhUpdatePort)return {ok:false,code:'BUSY'};
    try{return await gdhNativeRequest({action:'ping'});}catch{return {ok:false,code:'HELPER_REQUIRED'};}
   }
   if((!manualTransfer&&!['production','development','personal'].includes(message.environment))||message.confirmed!==true||!/^\d+\.\d+\.\d+$/.test(message.version||''))return {ok:false,code:'INVALID_REQUEST'};

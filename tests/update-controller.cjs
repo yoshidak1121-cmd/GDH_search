@@ -10,7 +10,7 @@ function fixture({store={},version='1.20.0',changedDocument=false}={}){
   let messageListener,disconnectListener;
   port={onMessage:{addListener:fn=>messageListener=fn},onDisconnect:{addListener:fn=>disconnectListener=fn},postMessage:message=>native.push(message),disconnect(){},reply:message=>messageListener(message),error:()=>{chrome.runtime.lastError={message:'synthetic missing host'};disconnectListener();delete chrome.runtime.lastError;}};return port;
  }},storage:{local:{get:async key=>({[key]:store[key]}),set:async values=>Object.assign(store,values),remove:async key=>{delete store[key];}}},tabs:{query:async()=>[{id:1},{id:2}],create:async options=>{events.push(['create',options.url]);return {id:3};},get:async()=>({url:url('update.html')}),reload:async tabId=>events.push(['tabs.reload',tabId]),update:async(tabId,options)=>events.push(['tabs.update',tabId,options.url])},scripting:{executeScript:async options=>{events.push(['document',options.target]);return [{documentId:changedDocument?'new-document':'original-document'}];}}};
- const context=vm.createContext({chrome,URL,Date,setTimeout,clearTimeout,console,liveBusy,gdhLoadUpdateConfig:async()=>({environment:'personal'})});
+ const context=vm.createContext({chrome,URL,Date,setTimeout,clearTimeout,console,liveBusy,crypto:require('node:crypto').webcrypto,atob,btoa,gdhLoadUpdateConfig:async()=>({environment:'personal'})});
  vm.runInContext(fs.readFileSync('extension/update-config.js','utf8'),context);
  vm.runInContext("gdhLoadUpdateConfig=async()=>({environment:'personal'})",context);
  vm.runInContext(fs.readFileSync('extension/update-controller.js','utf8'),context);
@@ -35,6 +35,17 @@ function fixture({store={},version='1.20.0',changedDocument=false}={}){
  const switching=access.send({type:'GDH_UPDATE_SWITCH_ENVIRONMENT',password:'AdminGit'});await access.flush();
  assert.deepEqual(JSON.parse(JSON.stringify(access.native[0])),{action:'switchMode',password:'AdminGit'});
  access.port().reply({ok:true,environment:'personal',developmentMode:false,role:3});assert.equal((await switching).ok,true);
+ const manual=fixture();const from={id,url:'chrome-extension://'+id+'/update.html',tab:{id:3}};
+ const begin={type:'GDH_UPDATE_MANUAL_BEGIN',confirmed:true,version:'1.21.0',length:7,sha256:'a'.repeat(64)};
+ assert.equal((await manual.send(begin)).code,'INVALID_REQUEST');
+ assert.equal((await manual.send({...begin,version:'1.20.0'},from)).code,'UP_TO_DATE');
+ const prepared=await manual.send(begin,from);assert(prepared.ok);const token=prepared.token;
+ assert.equal((await manual.send({type:'GDH_UPDATE_MANUAL_START',token,confirmed:true},from)).code,'INVALID_REQUEST');
+ assert.equal((await manual.send({type:'GDH_UPDATE_MANUAL_CHUNK',token,data:'UEsDBAECAw=='},from)).ok,true);
+ assert.equal((await manual.send({type:'GDH_UPDATE_MANUAL_START',token,confirmed:true,tabId:1},from)).ok,true);
+ await manual.flush();assert.deepEqual(JSON.parse(JSON.stringify(manual.native[0])),{action:'updateManual',version:'1.21.0',sha256:'a'.repeat(64),length:7});
+ manual.port().reply({type:'ready'});assert.equal(manual.native[1].data,'UEsDBAECAw==');manual.port().reply({type:'ack'});assert.equal(manual.native[2].action,'finish');
+ manual.port().reply({ok:true,version:'1.21.0'});await manual.flush();assert.equal(manual.store.gdhUpdatePending.phase,'reload');
  const moved=fixture({version:'1.21.0',changedDocument:true,store:{gdhUpdatePending:{phase:'reload',version:'1.21.0',createdAt:Date.now(),targets:[{tabId:1,documentId:'original-document'}],targetCount:1,guideTabId:3}}});await moved.flush();assert(!moved.events.some(e=>e[0]==='tabs.reload'));assert.equal((await moved.send({type:'GDH_UPDATE_STATUS'})).skipped,1);
  const expired=fixture({version:'1.21.0',store:{gdhUpdatePending:{phase:'reload',version:'1.21.0',createdAt:Date.now()-400000,targets:[{tabId:1,documentId:'original-document'}],targetCount:1,guideTabId:3}}});await expired.flush();assert(!expired.events.some(e=>e[0]==='tabs.reload'));assert.equal(expired.store.gdhUpdatePending,undefined);
  console.log('PASS: explicit update consent, trusted clients, no downgrade, native message contains version and allowed environment, duplicate guard, failure handling, extension reload and one-time F5 of original GDH document only');
