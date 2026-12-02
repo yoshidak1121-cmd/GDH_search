@@ -105,6 +105,9 @@ const GDH_UPDATE_DIAGNOSTICS=Object.freeze({
  ORIGIN_DENIED:['更新ヘルパーが拡張機能の接続元を拒否しました。','Helper rejected the extension origin.','Install.batでヘルパーを再登録してください。','Register the helper again using Install.bat.'],
  PASSWORD_DENIED:['切替コードが違います。','Incorrect mode code.','',''],
  CHANNEL_FAILED:['拡張機能内の更新処理に接続できません。','Cannot contact extension update process.','拡張機能を再読み込みしてください。','Reload the extension.'],
+ MANUAL_TRANSFER_LOST:['選択したZIPの転送セッションが切れました。','Local ZIP transfer session expired.','ZIPを選択し直してください。','Select the ZIP again.'],
+ MANUAL_FILE_READ:['選択したZIPを読み込めません。','Cannot read the selected ZIP.','ファイルを選択し直してください。','Select the file again.'],
+ MANUAL_MANIFEST:['GDHの正しいセットアップZIPではありません。','Not a valid GDH Setup ZIP.','配布元から入手したZIPを選択してください。','Select a trusted GDH Setup ZIP.'],
  UPDATE_FAILED:['更新を完了できませんでした。','Update did not complete.','更新案内の接続確認、手動インストールを確認してください。','Check helper connection or manual installation.']
 });
 function gdhDiagnosticCode(error){

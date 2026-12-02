@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([switch]$LibraryOnly,[switch]$Silent,[ValidatePattern('^\d+\.\d+\.\d+$')][string]$ExpectedVersion,[ValidateSet('production','development','personal')][string]$ExpectedEnvironment,[string]$BrowserPackageDir)
+param([switch]$LibraryOnly,[switch]$Silent,[ValidatePattern('^\d+\.\d+\.\d+$')][string]$ExpectedVersion,[ValidateSet('production','development','personal')][string]$ExpectedEnvironment,[string]$BrowserPackageDir,[switch]$ManualPackage,[ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ManualSha256)
 $ErrorActionPreference = 'Stop'
 function Read-GdhUpdateConfig([string]$Path) {
     if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { throw 'Missing update config' }
@@ -40,9 +40,12 @@ function Test-GdhPackage([string]$PackagePath, [string]$ChecksumText, [string]$N
     $archive = [IO.Compression.ZipFile]::OpenRead($PackagePath)
     try {
         $total = 0L
+        $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
         foreach ($entry in $archive.Entries) {
             $nameInZip = $entry.FullName.Replace('\','/')
             if (!$nameInZip.StartsWith('GDH_Search_Setup/', [StringComparison]::Ordinal) -or $nameInZip.Contains(':') -or ($nameInZip -split '/' | Where-Object { $_ -eq '..' -or $_ -eq '.' })) { throw 'Unsafe ZIP entry' }
+            $parts = $nameInZip.TrimEnd('/') -split '/'
+            if (!$seen.Add($nameInZip.TrimEnd('/')) -or ($parts | Where-Object { $_ -eq '' -or $_ -match '[<>:"|?*\x00-\x1f]' -or $_ -match '[. ]$' -or $_ -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)' })) { throw 'Unsafe ZIP entry' }
             $total += $entry.Length
             if ($total -gt 100MB) { throw 'Package too large' }
         }
@@ -60,6 +63,16 @@ try {
     if((Get-Item -LiteralPath $base).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Update folder must not be a link'}
     $stage = 'LOCK'
     $updateLock=[IO.File]::Open((Join-Path $base 'update.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+    if($ManualPackage){
+        $stage='TRANSFER'
+        if(!$ExpectedVersion -or !$ManualSha256 -or !$BrowserPackageDir){throw 'Invalid manual package request'}
+        $dir=[IO.Path]::GetFullPath($BrowserPackageDir)
+        $tempRoot=[IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
+        if([IO.Path]::GetDirectoryName($dir) -ine $tempRoot -or [IO.Path]::GetFileName($dir) -notmatch '^GDH-BrowserUpdate-[a-f0-9]{32}$' -or ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Invalid browser package directory'}
+        $item=Get-Item -LiteralPath (Join-Path $dir 'package.zip')
+        if($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.Length -gt 100MB){throw 'Invalid manual ZIP'}
+        $plan=@{Version=$ExpectedVersion;Package="GDH_Search_Setup_v$ExpectedVersion.zip";Sha256=$ManualSha256}
+    }else{
     $stage = 'CONFIG'
     $configPath = Join-Path $base 'Extension\gdh-config.jsonc'
     $config = Read-GdhUpdateConfig $configPath
@@ -86,21 +99,23 @@ try {
     if ($release -is [string]) { $release = $release | ConvertFrom-Json }
     $stage = 'METADATA'
     $plan = Get-GdhReleasePlan $release $channel
+    }
     $stage = 'VERSION'
     if($ExpectedVersion -and $plan.Version -ne $ExpectedVersion){throw 'Release changed; check again'}
     $base = Join-Path $env:LOCALAPPDATA 'GDH_Search'
     $stage = 'INSTALLED_VERSION'
     $current = Join-Path $base 'Extension\manifest.json'
+    if($ManualPackage -and !(Test-Path -LiteralPath $current -PathType Leaf)){throw 'Installed version unavailable'}
     if (Test-Path -LiteralPath $current) {
         $installed = Get-Content -LiteralPath $current -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ([version]$installed.version -ge [version]$plan.Version) { Write-Host "v$($installed.version): latest"; if(!$Silent){Read-Host 'Enter' | Out-Null}; exit 0 }
+        if ([version]$installed.version -ge [version]$plan.Version) { if($ManualPackage){throw 'Manual update must be newer'}; Write-Host "v$($installed.version): latest"; if(!$Silent){Read-Host 'Enter' | Out-Null}; exit 0 }
     }
     $stage = 'TEMP'
     $work = Join-Path ([IO.Path]::GetTempPath()) ('GDH-Update-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
     $packagePath = Join-Path $work $plan.Package
     $stage = 'DOWNLOAD'
-    if ($channel.Name -eq 'personal') { Invoke-WebRequest -UseBasicParsing -TimeoutSec 90 -Uri $plan.Url -OutFile $packagePath }
+    if (!$ManualPackage -and $channel.Name -eq 'personal') { Invoke-WebRequest -UseBasicParsing -TimeoutSec 90 -Uri $plan.Url -OutFile $packagePath }
     else { Copy-Item -LiteralPath (Join-Path $dir 'package.zip') -Destination $packagePath }
     $stage = 'VERIFY'
     Test-GdhPackage -PackagePath $packagePath -ChecksumText ($plan.Sha256 + '  ' + $plan.Package) -Name $plan.Package

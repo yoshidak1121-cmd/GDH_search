@@ -25,14 +25,14 @@ public class GdhNativeHost {
         if(size<1||size>max)throw new IOException();
         return Json.Deserialize<Dictionary<string,object>>(Encoding.UTF8.GetString(Read(input,size)));
     }
-    static string ReceiveBrowserPackage(Stream input,Dictionary<string,object> request) {
-        if(!request.ContainsKey("length")||!(request["length"] is int)||!request.ContainsKey("release"))throw new IOException();
+    static string ReceiveBrowserPackage(Stream input,Dictionary<string,object> request,bool manual=false) {
+        if(!request.ContainsKey("length")||!(request["length"] is int)||(!manual&&!request.ContainsKey("release")))throw new IOException();
         int length=(int)request["length"];
         if(length<4||length>100*1024*1024)throw new IOException();
         string dir=Path.Combine(Path.GetTempPath(),"GDH-BrowserUpdate-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try{
-            File.WriteAllText(Path.Combine(dir,"release.json"),Json.Serialize(request["release"]),new UTF8Encoding(false));
+            if(!manual)File.WriteAllText(Path.Combine(dir,"release.json"),Json.Serialize(request["release"]),new UTF8Encoding(false));
             using(var file=new FileStream(Path.Combine(dir,"package.zip"),FileMode.CreateNew,FileAccess.Write,FileShare.None)){
                 Send(new {type="ready"});
                 int received=0;
@@ -106,14 +106,19 @@ public class GdhNativeHost {
             string environment=request.ContainsKey("environment")?request["environment"] as string:null;
             if(action=="switchMode"){SwitchMode(request.ContainsKey("password")?request["password"] as string:null);return 0;}
             string version=request.ContainsKey("version")?request["version"] as string:null;
-            if((action!="update"&&action!="updateBrowser")||!(environment=="production"||environment=="development"||environment=="personal")||version==null||!Regex.IsMatch(version,@"\A[0-9]+\.[0-9]+\.[0-9]+\z")){Fail("INVALID_REQUEST");return 1;}
-            if((action=="updateBrowser")!=(environment!="personal")){Fail("INVALID_REQUEST");return 1;}
-            if(action=="updateBrowser"){try{browserDir=ReceiveBrowserPackage(input,request);}catch{Fail("HELPER_TRANSFER");return 1;}}
+            bool manual=action=="updateManual";
+            if((!manual&&action!="update"&&action!="updateBrowser")||(!manual&&!(environment=="production"||environment=="development"||environment=="personal"))||version==null||!Regex.IsMatch(version,@"\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z")){Fail("INVALID_REQUEST");return 1;}
+            string hash=manual&&request.ContainsKey("sha256")?request["sha256"] as string:null;
+            if(manual&&(hash==null||!Regex.IsMatch(hash,@"\A[a-fA-F0-9]{64}\z"))){Fail("INVALID_REQUEST");return 1;}
+            if(manual&&new Version(InstalledVersion())>=new Version(version)){Fail("UP_TO_DATE");return 1;}
+            if(!manual&&(action=="updateBrowser")!=(environment!="personal")){Fail("INVALID_REQUEST");return 1;}
+            if(manual||action=="updateBrowser"){try{browserDir=ReceiveBrowserPackage(input,request,manual);}catch{Fail("HELPER_TRANSFER");return 1;}}
             string script=Path.Combine(Root,"Update.ps1");
             if(!File.Exists(script)){Fail("HELPER_MISSING");return 1;}
             var start=new ProcessStartInfo();
             start.FileName=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"WindowsPowerShell","v1.0","powershell.exe");
-            start.Arguments="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+script+"\" -Silent -ExpectedVersion "+version+" -ExpectedEnvironment "+environment;
+            start.Arguments="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+script+"\" -Silent -ExpectedVersion "+version;
+            if(manual)start.Arguments+=" -ManualPackage -ManualSha256 "+hash;else start.Arguments+=" -ExpectedEnvironment "+environment;
             if(browserDir!=null)start.Arguments+=" -BrowserPackageDir \""+browserDir+"\"";
             start.UseShellExecute=false;start.CreateNoWindow=true;start.RedirectStandardOutput=true;start.RedirectStandardError=true;
             using(var process=Process.Start(start)){

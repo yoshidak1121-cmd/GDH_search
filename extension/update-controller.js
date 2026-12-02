@@ -1,7 +1,12 @@
 /* Native helper executes only the pinned updater. No GDH content is sent to it. */
 'use strict';
 const GDH_NATIVE_HOST='com.yoshidak.gdh_search_updater';
-let gdhUpdateState={phase:'idle'},gdhUpdatePort=null;
+let gdhUpdateState={phase:'idle'},gdhUpdatePort=null,gdhManualTransfer=null;
+const GDH_MANUAL_LIMIT=100*1024*1024;
+function gdhClearManualTransfer(){if(gdhManualTransfer?.timer)clearTimeout(gdhManualTransfer.timer);gdhManualTransfer=null;}
+function gdhManualOwner(sender){return Number.isInteger(sender.tab?.id)&&new URL(sender.url).pathname==='/update.html';}
+function gdhManualBusy(){return gdhUpdatePort||['preparing','installing','reloading'].includes(gdhUpdateState.phase)||typeof liveBusy!=='undefined'&&liveBusy;}
+function gdhIsNewer(version){if(!/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(version||''))return false;const a=version.split('.').map(Number),b=chrome.runtime.getManifest().version.split('.').map(Number);const i=a.findIndex((v,i)=>v!==b[i]);return i>=0&&a[i]>b[i];}
 function gdhUpdateClient(sender){
  if(sender.id!==chrome.runtime.id||!sender.url)return false;
  try{const url=new URL(sender.url);return url.protocol==='chrome-extension:'&&url.hostname===chrome.runtime.id&&['/popup.html','/viewer.html','/update.html'].includes(url.pathname);}catch{return false;}
@@ -43,7 +48,8 @@ async function gdhReadBrowserPackage(config,version){
   return {bytes,release:info.release};
  }finally{clearTimeout(timer);}
 }
-async function gdhStartNativeUpdate(message){
+async function gdhStartNativeUpdate(message,manualTransfer){
+ if(manualTransfer)return gdhNativeRequest({action:'updateManual',version:message.version,sha256:manualTransfer.sha256,length:manualTransfer.bytes.length},null,manualTransfer.bytes);
  const config=await gdhLoadUpdateConfig();
  if(config.environment!==message.environment)throw Error('ENVIRONMENT_CHANGED');
  if(config.environment==='personal')return gdhNativeRequest({action:'update',version:message.version,environment:message.environment});
@@ -80,8 +86,30 @@ async function gdhApplyPendingUpdateOnce(){
  }catch{}
 }
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
- if(!gdhUpdateClient(sender)||!['GDH_UPDATE_START','GDH_UPDATE_STATUS','GDH_UPDATE_PING','GDH_UPDATE_MANAGER','GDH_UPDATE_SWITCH_ENVIRONMENT'].includes(message?.type))return;
+ if(!gdhUpdateClient(sender)||!['GDH_UPDATE_START','GDH_UPDATE_STATUS','GDH_UPDATE_PING','GDH_UPDATE_MANAGER','GDH_UPDATE_SWITCH_ENVIRONMENT','GDH_UPDATE_MANUAL_BEGIN','GDH_UPDATE_MANUAL_CHUNK','GDH_UPDATE_MANUAL_START','GDH_UPDATE_MANUAL_ABORT'].includes(message?.type))return;
  (async()=>{
+  let manualTransfer=null;
+  if(message.type.startsWith('GDH_UPDATE_MANUAL_')){
+   if(!gdhManualOwner(sender))return {ok:false,code:'INVALID_REQUEST'};
+   if(message.type==='GDH_UPDATE_MANUAL_BEGIN'){
+    if(gdhManualBusy()||gdhManualTransfer)return {ok:false,code:'BUSY'};
+    if(!gdhIsNewer(message.version))return {ok:false,code:'UP_TO_DATE'};
+    if(!Number.isInteger(message.length)||message.length<4||message.length>GDH_MANUAL_LIMIT||!/^[a-fA-F0-9]{64}$/.test(message.sha256||'')||message.confirmed!==true)return {ok:false,code:'INVALID_REQUEST'};
+    const token=crypto.randomUUID();gdhManualTransfer={token,owner:sender.tab.id,version:message.version,sha256:message.sha256,bytes:new Uint8Array(message.length),offset:0,timer:setTimeout(gdhClearManualTransfer,180000)};return {ok:true,token};
+   }
+   const transfer=gdhManualTransfer;
+   if(!transfer||transfer.owner!==sender.tab.id||transfer.token!==message.token)return {ok:false,code:'MANUAL_TRANSFER_LOST'};
+   if(message.type==='GDH_UPDATE_MANUAL_ABORT'){gdhClearManualTransfer();return {ok:true};}
+   if(message.type==='GDH_UPDATE_MANUAL_CHUNK'){
+    if(typeof message.data!=='string'||message.data.length>262144)return {ok:false,code:'INVALID_REQUEST'};
+    let data;try{data=atob(message.data);}catch{return {ok:false,code:'INVALID_REQUEST'};}
+    if(!data.length||data.length>192*1024||transfer.offset+data.length>transfer.bytes.length)return {ok:false,code:'INVALID_REQUEST'};
+    for(let i=0;i<data.length;i++)transfer.bytes[transfer.offset+i]=data.charCodeAt(i);transfer.offset+=data.length;return {ok:true};
+   }
+   if(message.confirmed!==true||transfer.offset!==transfer.bytes.length||!gdhIsNewer(transfer.version))return {ok:false,code:'INVALID_REQUEST'};
+   if(gdhManualBusy())return {ok:false,code:'BUSY'};
+   manualTransfer=transfer;gdhClearManualTransfer();message={...message,version:transfer.version,environment:'manual'};
+  }
   if(message.type==='GDH_UPDATE_STATUS'){const last=(await chrome.storage.local.get('gdhLastUpdateFailure')).gdhLastUpdateFailure;return {...gdhUpdateState,currentVersion:chrome.runtime.getManifest().version,lastFailure:last};}
   if(message.type==='GDH_UPDATE_MANAGER'){
    if(!['Edge','Chrome'].includes(message.browser))return {ok:false};
@@ -96,7 +124,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
    if(gdhUpdatePort)return {ok:false,code:'BUSY'};
    try{return await gdhNativeRequest({action:'ping'});}catch{return {ok:false,code:'HELPER_REQUIRED'};}
   }
-  if(!['production','development','personal'].includes(message.environment)||message.confirmed!==true||!/^\d+\.\d+\.\d+$/.test(message.version||''))return {ok:false,code:'INVALID_REQUEST'};
+  if((!manualTransfer&&!['production','development','personal'].includes(message.environment))||message.confirmed!==true||!/^\d+\.\d+\.\d+$/.test(message.version||''))return {ok:false,code:'INVALID_REQUEST'};
   const targetVersion=message.version.split('.').map(Number),currentVersion=chrome.runtime.getManifest().version.split('.').map(Number);
   const different=targetVersion.findIndex((value,index)=>value!==currentVersion[index]);
   if(different<0||targetVersion[different]<currentVersion[different])return {ok:false,code:'UP_TO_DATE'};
@@ -106,11 +134,11 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   const eligible=tabs.filter(tab=>tab.id===message.tabId),targets=[];
   for(const tab of eligible){try{const result=await gdhUpdateWait(chrome.scripting.executeScript({target:{tabId:tab.id},func:()=>true}));if(typeof result[0]?.documentId==='string')targets.push({tabId:tab.id,documentId:result[0].documentId});}catch{}}
   const language=message.language==='en'?'en':'ja';
-  const guide=await chrome.tabs.create({url:chrome.runtime.getURL('update.html?lang='+language)});
+  const guide=manualTransfer?{id:sender.tab.id}:await chrome.tabs.create({url:chrome.runtime.getURL('update.html?lang='+language+'&sourceTab='+encodeURIComponent(message.tabId||''))});
   gdhUpdateState={phase:'installing',version:message.version};
   await chrome.storage.local.set({gdhUpdatePending:{phase:'installing',version:message.version,createdAt:Date.now()}});
   // The UI receives an immediate acknowledgement; the native port owns the long task.
-  gdhStartNativeUpdate(message).then(async result=>{
+  gdhStartNativeUpdate(message,manualTransfer).then(async result=>{
    if(result?.ok!==true||result.version!==message.version)throw Error(result?.code||'UPDATE_FAILED');
    gdhUpdateState={phase:'reloading',version:message.version};
    await chrome.storage.local.set({gdhUpdatePending:{phase:'reload',version:message.version,createdAt:Date.now(),targets,targetCount:eligible.length,guideTabId:guide.id,language}});
