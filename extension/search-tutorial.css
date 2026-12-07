@@ -1,0 +1,14 @@
+.tutorial-entry{white-space:nowrap;text-decoration:none}
+.search-tutorial .menu-tree,.search-tutorial .beta-notice,
+.search-tutorial .load-actions,.search-tutorial #loadPrompt,
+.search-tutorial #toggleLoad,.search-tutorial .source-note{display:none}
+.search-tutorial #dataLoad:has(#loadEditor[hidden]){display:none}
+.tutorial-guide{padding:18px 22px;margin-bottom:16px;border-left:4px solid #1768dc}
+.tutorial-guide h2{margin:0 0 6px;font-size:22px}
+.tutorial-guide h3{margin:0;font-size:17px}
+.tutorial-guide p{margin:6px 0;font-size:15px;line-height:1.6}
+.tutorial-guide #tutorialProgress{margin-top:15px;color:#1058b8;font-size:13px;font-weight:700}
+.tutorial-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.tutorial-target{outline:2px solid #1058b8;outline-offset:2px}
+#resultsBody .tutorial-target{outline-offset:-2px}
+.tutorial-target:focus-visible{outline:3px solid #1058b8}
