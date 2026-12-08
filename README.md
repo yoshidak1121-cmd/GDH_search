@@ -1,6 +1,8 @@
-# CNC機械情報ビューア / GDH拡張検索 v1.21.3
+# CNC機械情報ビューア / GDH拡張検索 v1.21.8
 
 GDHのCSVをブラウザ内で検索するツールです。Chrome / Edge向け拡張機能、単独HTML、架空データ入りの操作デモを提供します。
+
+[日本語操作マニュアル（PowerPoint）](docs/DataHub_Extension_Operation_Guide.pptx)
 
 ## v1.21.1：検索・輸出統計の表示改善
 
