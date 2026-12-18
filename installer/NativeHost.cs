@@ -63,28 +63,29 @@ public class GdhNativeHost {
         return path;
     }
     static bool Allowed(int role,string environment) {
-        return (role>=1&&role<=3&&environment=="production")||(role>=2&&role<=3&&environment=="development")||(role==3&&environment=="personal");
+        return (role>=1&&role<=3&&environment=="production")||(role>=2&&role<=3&&environment=="development")||(role>=1&&role<=3&&environment=="personal");
     }
     static Dictionary<string,object> ParseConfig(string text) {
         string clean=Regex.Replace(text,@"(""(?:\\.|[^""\\])*"")|//[^\r\n]*",m=>m.Groups[1].Success?m.Value:"");
         var config=Json.Deserialize<Dictionary<string,object>>(clean);
         if(config==null||(config.Count!=2&&config.Count!=3)||!config.ContainsKey("role")||!config.ContainsKey("environment")||!(config["role"] is int)||!Allowed((int)config["role"],config["environment"] as string))throw new IOException();
         if(config.Count==3&&(!config.ContainsKey("developmentMode")||!(config["developmentMode"] is bool)))throw new IOException();
-        if(config.ContainsKey("developmentMode")&&((string)config["environment"]=="development"&&!(bool)config["developmentMode"]||(string)config["environment"]=="production"&&(bool)config["developmentMode"]))throw new IOException();
+        if(config.ContainsKey("developmentMode")&&((int)config["role"]==1&&(bool)config["developmentMode"]||(string)config["environment"]=="development"&&!(bool)config["developmentMode"]||(string)config["environment"]=="production"&&(bool)config["developmentMode"]))throw new IOException();
         return config;
     }
     // Public mode codes: operational convenience only, not authentication.
     static void SwitchMode(string password) {
-        if(password!="AdminDev"&&password!="AdminGit"){Fail("PASSWORD_DENIED");return;}
+        if(password!="AdminDev"&&password!="AdminGit"&&password!="UseGitHub"&&password!="UseInternal"){Fail("PASSWORD_DENIED");return;}
         using(var updateLock=new FileStream(Path.Combine(Root,"update.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
             string path=ConfigPath(),text=File.ReadAllText(path,Encoding.UTF8);
             var config=ParseConfig(text);
             string environment=(string)config["environment"];
             bool dev=config.ContainsKey("developmentMode")?(bool)config["developmentMode"]:environment=="development";
             bool git=environment=="personal";
-            if(password=="AdminDev")dev=!dev;else git=!git;
+            if(password=="AdminDev")dev=!dev;
+            else git=password=="AdminGit"?!git:password=="UseGitHub";
             environment=git?"personal":dev?"development":"production";
-            int role=git?3:dev?2:1;
+            int role=password=="AdminDev"?(dev?2:1):(int)config["role"];
             string next="{\r\n  \"role\": "+role+", // 1: \u4e00\u822c\u30e6\u30fc\u30b6\u30fc / 2: \u7ba1\u7406\u8005 / 3: \u958b\u767a\u8005\r\n  \"environment\": \""+environment+"\", // production / development / personal\r\n  \"developmentMode\": "+(dev?"true":"false")+" // GDH development mode\r\n}\r\n";
             ParseConfig(next);
             string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";

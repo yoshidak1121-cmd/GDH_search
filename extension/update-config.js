@@ -2,16 +2,16 @@
 const GDH_UPDATE_CHANNELS=Object.freeze({
  production:Object.freeze({label:'',endpoint:'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json',prefix:'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/',cacheKey:'gdhInternalReleaseInfo'}),
  development:Object.freeze({label:'開発環境',endpoint:'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/gdh-release.json',prefix:'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/',cacheKey:'gdhDevelopmentReleaseInfo'}),
- personal:Object.freeze({label:'個人開発',endpoint:'https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release-personal.json',prefix:'https://github.com/yoshidak1121-cmd/GDH_search/releases/download/',cacheKey:'gdhPersonalReleaseInfo'})
+ personal:Object.freeze({label:'GitHub',endpoint:'https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release-personal.json',prefix:'https://github.com/yoshidak1121-cmd/GDH_search/releases/download/',cacheKey:'gdhPersonalReleaseInfo'})
 });
 function gdhParseConfig(text){
  const value=JSON.parse(text.replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*/g, token=>token.startsWith('//')?'':token));
  if(!value||!['environment,role','developmentMode,environment,role'].includes(Object.keys(value).sort().join(','))||!Number.isInteger(value.role)||![1,2,3].includes(value.role)||!gdhAllowedEnvironments(value.role).includes(value.environment))throw Error('INVALID_CONFIG');
  const developmentMode=value.developmentMode??(value.environment==='development');
- if(typeof developmentMode!=='boolean'||(value.environment==='development'&&!developmentMode)||(value.environment==='production'&&developmentMode))throw Error('INVALID_CONFIG');
+ if(typeof developmentMode!=='boolean'||(developmentMode&&value.role===1)||(value.environment==='development'&&!developmentMode)||(value.environment==='production'&&developmentMode))throw Error('INVALID_CONFIG');
  return {...value,developmentMode};
 }
-function gdhAllowedEnvironments(role){return role===3?['production','development','personal']:role===2?['production','development']:role===1?['production']:[];}
+function gdhAllowedEnvironments(role){return [2,3].includes(role)?['production','development','personal']:role===1?['production','personal']:[];}
 async function gdhLoadUpdateConfig(){
  let response;try{response=await fetch(chrome.runtime.getURL('gdh-config.jsonc'),{cache:'no-store'});}catch{throw Error('CONFIG_READ_FAILED');}
  if(!response.ok)throw Error(response.status===404?'CONFIG_MISSING':'CONFIG_READ_FAILED');

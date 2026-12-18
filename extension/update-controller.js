@@ -117,8 +117,8 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   }
   if(message.type==='GDH_UPDATE_SWITCH_ENVIRONMENT'){
    if(gdhManualTransfer||gdhManualBusy())return {ok:false,code:'BUSY'};
-   if(!['AdminDev','AdminGit'].includes(message.password))return {ok:false,code:'INVALID_REQUEST'};
-   try{const result=await gdhNativeRequest({action:'switchMode',password:message.password});if(result?.ok&&message.password==='AdminDev'){await chrome.storage.local.set({gdhDeveloperModeChanged:Date.now()});await chrome.tabs.create({url:result.developmentMode?'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/home':'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/home'});}return result;}catch{return {ok:false,code:'HELPER_REQUIRED'};}
+   if(!['AdminDev','AdminGit','UseGitHub','UseInternal'].includes(message.password))return {ok:false,code:'INVALID_REQUEST'};
+   try{const result=await gdhNativeRequest({action:'switchMode',password:message.password});if(result?.ok)await chrome.storage.local.set({[message.password==='AdminDev'?'gdhDeveloperModeChanged':'gdhUpdateSourceChanged']:Date.now()});if(result?.ok&&message.password==='AdminDev'){await chrome.tabs.create({url:result.developmentMode?'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/home':'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/home'});}return result;}catch{return {ok:false,code:'HELPER_REQUIRED'};}
   }
   if(message.type==='GDH_UPDATE_PING'){
    if(gdhManualTransfer||gdhUpdatePort)return {ok:false,code:'BUSY'};

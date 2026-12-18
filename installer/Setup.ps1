@@ -70,6 +70,14 @@ try {
         if (!(Test-Path -LiteralPath $existingManifest)) { throw (T '既存の保存先が本ツールのフォルダーではありません。配置を中止しました。' 'The existing folder does not belong to this tool. Setup stopped.') }
         $existing = Get-Content -LiteralPath $existingManifest -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($existing.name -ne $manifest.name) { throw (T '既存の保存先が別の拡張機能です。配置を中止しました。' 'The existing folder belongs to another extension. Setup stopped.') }
+        # Migrate the old standard default once. Keep subsequent user choices.
+        if ([version]$existing.version -lt [version]'1.21.9' -and [version]$manifest.version -ge [version]'1.21.9' -and (Test-Path -LiteralPath $configPath -PathType Leaf)) {
+            . (Join-Path $PSScriptRoot 'Update.ps1') -LibraryOnly
+            $prior = Read-GdhUpdateConfig $configPath
+            if ($prior.role -eq 1 -and $prior.environment -ceq 'production') {
+                Copy-Item -LiteralPath (Join-Path $source 'gdh-config.jsonc') -Destination $stageConfig -Force
+            }
+        }
         $backup = Join-Path $base ('Backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,8))
         $diagnosticStage='SETUP_BACKUP'
         Move-Item -LiteralPath $target -Destination $backup

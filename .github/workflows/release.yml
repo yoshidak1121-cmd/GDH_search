@@ -57,7 +57,7 @@ jobs:
         run: python3 -c "import hashlib,json,pathlib; metas=['gdh-release.json','gdh-release-development.json','gdh-release-personal.json']; assets=[json.loads(pathlib.Path(m).read_text())['assets'][0] for m in metas]; assert all(hashlib.sha256(pathlib.Path(a['name']).read_bytes()).hexdigest()==a['sha256'] for a in assets); assert {p.name for p in pathlib.Path('.').iterdir()}==set(metas+[a['name'] for a in assets])"
       - name: Prepare release notes
         run: |
-          python3 -c "from pathlib import Path; Path('dist/release-notes.md').write_text('Three update channels use the same ZIP. Production: upload ZIP then gdh-release.json. Development: upload ZIP then gdh-release-development.json renamed to gdh-release.json. Personal: GitHub gdh-release-personal.json. Default production; environment setting is preserved.\n\n' + Path('CHANGELOG.md').read_text().split('\n## ', 1)[0] + '\n')"
+          python3 -c "from pathlib import Path; Path('dist/release-notes.md').write_text('Three update channels use the same ZIP. Production: upload ZIP then gdh-release.json. Development: upload ZIP then gdh-release-development.json renamed to gdh-release.json. Personal: GitHub gdh-release-personal.json. Default GitHub. Choose Internal server under Update source to switch back.\n\n' + Path('CHANGELOG.md').read_text().split('\n## ', 1)[0] + '\n')"
       - name: Create draft for a version update
         if: github.event_name == 'push'
         run: |
