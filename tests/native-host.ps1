@@ -61,6 +61,11 @@ try{
  Assert ($git.ok -and $git.environment -eq 'personal' -and !$git.developmentMode) 'GitHub only'
  $prod=Invoke-FixtureHost $origin @{action='switchMode';password='AdminGit'}
  Assert ($prod.ok -and $prod.environment -eq 'production' -and !$prod.developmentMode) 'Production restored'
+ foreach($choice in @('UseGitHub','UseGitHub','UseInternal')){
+  $selected=Invoke-FixtureHost $origin @{action='switchMode';password=$choice}
+  $expected=if($choice -eq 'UseGitHub'){'personal'}else{'production'}
+  Assert ($selected.ok -and $selected.environment -eq $expected -and $selected.role -eq 1 -and !$selected.developmentMode) 'Select source without changing role'
+ }
  $ping=Invoke-FixtureHost $origin @{action='ping'};Assert ($ping.ok -and $ping.version -eq '0.9.0') ('Native ping: '+($ping|ConvertTo-Json -Compress))
  $denied=Invoke-FixtureHost 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/' @{action='ping'}
  Assert ($denied.code -eq 'ORIGIN_DENIED') 'Foreign origin rejected'

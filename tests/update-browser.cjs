@@ -5,7 +5,7 @@ const environment=process.env.TEST_GDH_UPDATE_CHANNEL||'production',personal=env
 const extension=path.resolve('dist/GDH_Search_Extension'),manifestFile=path.join(extension,'manifest.json');
 (async()=>{
  const original=fs.readFileSync(manifestFile,'utf8'),current=JSON.parse(original).version;
- const configFile=path.join(extension,'gdh-config.jsonc'),originalConfig=fs.readFileSync(configFile,'utf8');fs.writeFileSync(configFile,JSON.stringify({role:personal?3:development?2:1,environment})+' // test comment');
+ const configFile=path.join(extension,'gdh-config.jsonc'),originalConfig=fs.readFileSync(configFile,'utf8');fs.writeFileSync(configFile,JSON.stringify({role:development?2:1,environment})+' // test comment');
  const parts=current.split('.').map(Number);parts[2]++;const next=parts.join('.');
  const prefix=personal?'https://github.com/yoshidak1121-cmd/GDH_search/releases/download/v'+next+'/':development?'https://global-service-dev.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/':'https://global-service.fa-cnc.idc-t.melco.co.jp/cncservice/extension-updates/';
  const endpoint=personal?'https://github.com/yoshidak1121-cmd/GDH_search/releases/latest/download/gdh-release-personal.json':prefix+'gdh-release.json';

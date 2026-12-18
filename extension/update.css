@@ -7,3 +7,5 @@
 .gdh-update-diagnostic{margin:8px 0;max-width:100%;font-size:12px;overflow-wrap:anywhere}.gdh-update-diagnostic pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;font:inherit;line-height:1.6}.gdh-update-diagnostic a,.gdh-update-diagnostic button{display:inline-block;margin:4px 8px 4px 0}.gdh-update-diagnostic[hidden]{display:none!important}
 
 .gdh-update-status-line>p{display:inline;margin-right:6px}.gdh-update-status-line>details{display:inline;margin:0}.gdh-update-status-line>details>summary{display:inline-block;cursor:pointer;color:#1768dc}.gdh-update-status-line>details>summary::before{content:'› ';}.gdh-update-status-line>details[open]>summary::before{content:'⌄ ';}.gdh-update-status-line{margin-bottom:6px}.gdh-update-status-line>details>div{display:block}.update-guide input[type=file]{max-width:100%}
+
+.gdh-update-check>label{display:block;margin:6px 0 9px}.gdh-update-check>label select{font:inherit;color:inherit;border:1px solid #9fc7f4;background:white;padding:4px 8px;border-radius:5px}

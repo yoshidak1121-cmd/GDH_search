@@ -13,6 +13,22 @@
  async function sourceTab(){let tab=await chrome.tabs.getCurrent();if(!tab)[tab]=await chrome.tabs.query({active:true,currentWindow:true});if(location.pathname==='/viewer.html'){const source=await chrome.runtime.sendMessage({type:'GDH_VIEWER_CONTEXT'});tab=source?.ok?{id:source.sourceTabId}:null;}return tab?.id;}
  manual.addEventListener('click',async()=>{let id;try{id=await sourceTab();}catch{}await chrome.tabs.create({url:chrome.runtime.getURL('update.html?manual=1&lang='+(document.documentElement.lang==='en'?'en':'ja')+'&sourceTab='+encodeURIComponent(id||''))});});
  const developerButton=document.createElement('button');developerButton.type='button';developerButton.className='gdh-developer-button';developerButton.hidden=true;
+ const sourceLabel=document.createElement('label'),sourceName=document.createElement('span'),source=document.createElement('select');
+ sourceLabel.append(sourceName,source);
+ source.add(new Option('GitHub','UseGitHub'));source.add(new Option('','UseInternal'));
+ source.addEventListener('change',async()=>{
+  if(busy||!config)return;
+  const target=source.value;
+  source.disabled=true;switchStatus.textContent='';
+  try{
+   const result=await chrome.runtime.sendMessage({type:'GDH_UPDATE_SWITCH_ENVIRONMENT',password:target});
+   if(!result?.ok)throw Error();
+   if(!busy)await check(true);
+  }catch{
+   switchStatus.textContent=tr('更新先を変更できません。更新ヘルパーを確認してください。','Could not change source. Check the update helper.');
+   show();
+  }
+ });
  const switchStatus=document.createElement('span');switchStatus.setAttribute('role','status');
  const dialog=document.createElement('dialog');dialog.className='gdh-access-dialog';
  const heading=document.createElement('h2'),passwordLabel=document.createElement('label'),password=document.createElement('input'),confirm=document.createElement('button'),cancel=document.createElement('button'),message=document.createElement('p');
@@ -39,8 +55,8 @@
  });
  password.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();confirm.click();}});
  const diagnostic=document.createElement('details');diagnostic.className='gdh-update-diagnostic';diagnostic.hidden=true;const diagnosticSummary=document.createElement('summary'),diagnosticBody=document.createElement('div');diagnostic.append(diagnosticSummary,diagnosticBody);
- const statusLine=document.createElement('div');statusLine.className='gdh-update-status-line';statusLine.append(status,diagnostic);panel.append(statusLine,retry,manual,developerButton,switchStatus);document.body.append(panel);
- let state='checking',detail='';
+ const statusLine=document.createElement('div');statusLine.className='gdh-update-status-line';statusLine.append(status,diagnostic);panel.append(statusLine,sourceLabel,retry,manual,developerButton,switchStatus);document.body.append(panel);
+ let pending=false,state='checking',detail='';
  function show(){
   const labels={checking:tr('最新版を確認中…','Checking for updates…'),current:tr('最新版です。','Up to date.'),available:tr('最新版があります。','Update available.'),failed:tr('更新確認に失敗しました。','Update check failed.')};
   status.textContent=(config?.developmentMode?tr('開発環境 · ','Development · '):'')+(config?.environment==='personal'?'GitHub · ':'')+'v'+current+' · '+labels[state];
@@ -50,7 +66,11 @@
   retry.textContent=state==='failed'?tr('リトライ','Retry'):tr('更新','Update');retry.disabled=busy;retry.hidden=state==='available';
   manual.textContent=tr('手動更新','Manual update');manual.hidden=state!=='failed'&&!detail;
   document.querySelectorAll('[data-developer-only]').forEach(element=>{element.hidden=!(config?.developmentMode&&config.role>=2);});
-  developerButton.hidden=false;developerButton.disabled=busy||!config;developerButton.textContent=[config?.developmentMode?tr('開発環境モード','Development mode'):'',config?.environment==='personal'?tr('GitHubモード','GitHub mode'):''].filter(Boolean).join(' + ')||tr('開発者用','Developer');
+  sourceName.textContent=tr('更新先 ','Update source ');
+  source.options[1].textContent=config?.developmentMode?tr('社内サーバー（開発）','Internal (development)'):tr('社内サーバー','Internal server');
+  source.disabled=busy||!config;
+  if(config)source.value=config.environment==='personal'?'UseGitHub':'UseInternal';
+  developerButton.hidden=false;developerButton.disabled=busy||!config;developerButton.textContent=config?.developmentMode?tr('開発環境モード','Development mode'):tr('開発者用','Developer');
  }
  retry.addEventListener('click',()=>check(true));
  function draw(){
@@ -71,9 +91,9 @@
   actions.append(yes,no);banner.append(text,note,actions);document.body.prepend(banner);
  }
  async function check(force=false){
-  if(busy)return;busy=true;state='checking';detail='';show();
+  if(busy)return;latest=null;draw();busy=true;state='checking';detail='';show();
   try{config=null;await load(force);}catch(error){latest=null;banner?.remove();banner=null;state='failed';detail=typeof gdhDiagnosticCode==='function'?gdhDiagnosticCode(error):'UI_SCRIPT_MISSING';}
-  finally{busy=false;show();}
+  finally{busy=false;show();if(pending){pending=false;check(true);}}
  }
  function received(){state=compare(latest,current)>0?'available':'current';draw();}
  async function load(force){
@@ -86,7 +106,7 @@
    await chrome.storage.local.set({[config.cacheKey]:{checkedAt:Date.now(),version:latest}});received();
   }finally{clearTimeout(timer);}
  }
- chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&changes.gdhDeveloperModeChanged)check(true);});
+ chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&(changes.gdhDeveloperModeChanged||changes.gdhUpdateSourceChanged)){if(busy)pending=true;else check(true);};});
  new MutationObserver(()=>{show();draw();}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  check().catch(()=>{});
 })();

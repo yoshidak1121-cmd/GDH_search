@@ -53,13 +53,13 @@ try {
  $target=Join-Path $base 'Extension'
  Assert (Test-Path -LiteralPath (Join-Path $target 'old.txt')) 'First file'
  Assert (Test-Path -LiteralPath (Join-Path $base 'Update.bat')) 'Persistent updater'
- Assert ((Read-GdhUpdateConfig (Join-Path $target 'gdh-config.jsonc')).environment -eq 'production') 'Production default'
+ Assert ((Read-GdhUpdateConfig (Join-Path $target 'gdh-config.jsonc')).environment -eq 'personal') 'GitHub default'
  $configPath=Join-Path $target 'gdh-config.jsonc'
  $customConfig='{ "role": 2, "environment": "development" } // preserve comment'
  Set-Content -LiteralPath $configPath -Value $customConfig -Encoding ASCII
  $savedConfig=Get-Content -LiteralPath $configPath -Raw
  Assert ((Read-GdhUpdateConfig $configPath).role -eq 2) 'Admin role'
- Set-Content -LiteralPath $configPath -Value '{"role":1,"environment":"personal"}' -Encoding ASCII
+ Set-Content -LiteralPath $configPath -Value '{"role":1,"environment":"personal","developmentMode":true}' -Encoding ASCII
  MustFail { Read-GdhUpdateConfig $configPath }
  Set-Content -LiteralPath $configPath -Value $customConfig -Encoding ASCII
  Assert (!(Test-Path -LiteralPath (Join-Path $base 'setup.json'))) 'PrepareOnly stores no browser selection'
@@ -75,6 +75,13 @@ try {
  Assert (!(Test-Path -LiteralPath (Join-Path $target 'old.txt'))) 'Stale file removed'
  Assert (@(Get-ChildItem -LiteralPath $base -Directory -Filter 'Backup-*').Count -eq 1) 'Backup kept'
  Assert ((Get-Content -LiteralPath (Join-Path $base 'unrelated.txt')) -eq 'keep') 'Unrelated files preserved'
+ $manifest.version='1.21.9'
+ $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $extension 'manifest.json') -Encoding UTF8
+ & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $fixture 'Setup.ps1') -PrepareOnly -Language en
+ Assert ($LASTEXITCODE -eq 0 -and (Read-GdhUpdateConfig $configPath).environment -eq 'personal') 'Migrate prior default'
+ Set-Content -LiteralPath $configPath -Value '{"role":1,"environment":"production"}' -Encoding ASCII
+ & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $fixture 'Setup.ps1') -PrepareOnly -Language en
+ Assert ($LASTEXITCODE -eq 0 -and (Read-GdhUpdateConfig $configPath).environment -eq 'production') 'Keep internal choice'
  $other=@{name='Unrelated extension';manifest_version=3;version='1.0.0'}
  $other | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $target 'manifest.json') -Encoding UTF8
  & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File (Join-Path $fixture 'Setup.ps1') -PrepareOnly -Language en
